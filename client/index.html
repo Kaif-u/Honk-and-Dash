@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14102a" />
+  <title>Honk &amp; Dash!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div class="hud-left">
+      <div class="pill"><span class="lbl">LVL</span> <b id="hudLevel">1</b></div>
+      <div class="pill"><span class="lbl">⏱</span> <b id="hudTimer">90</b></div>
+      <div class="pill score"><span class="lbl">★</span> <b id="hudScore">0</b></div>
+      <div class="pill combo" id="hudComboWrap"><b id="hudCombo">x0</b> <span class="lbl">COMBO</span></div>
+    </div>
+    <div class="hud-right">
+      <button class="icon-btn" id="btnMute" title="Mute (M)">🔊</button>
+      <button class="icon-btn" id="btnPause" title="Pause (Esc)">⏸</button>
+    </div>
+    <ol id="scoreboard"></ol>
+    <div id="hurryBanner" class="hidden">HURRY! <span id="hurryT">3</span></div>
+    <div id="specBanner" class="hidden">👀 SPECTATING — <span id="specName"></span> <small>(tap / ← → to switch)</small></div>
+  </div>
+
+  <!-- Touch controls -->
+  <div id="touch" class="hidden">
+    <button id="tUp" class="tbtn up">▲</button>
+    <button id="tDown" class="tbtn down">▼</button>
+    <button id="tHorn" class="tbtn horn">📯<small>HONK</small></button>
+    <button id="tEmoji" class="tbtn emo">😀</button>
+  </div>
+
+  <div id="emojiWheel" class="hidden"></div>
+
+  <!-- ============ SCREENS ============ -->
+  <div id="screens">
+    <section id="scrTitle" class="screen">
+      <h1 class="logo"><span>HONK</span><em>&amp;</em><span>DASH!</span></h1>
+      <p class="tag">Dodge traffic. Grab coins. Cause chaos.</p>
+      <div class="menu">
+        <button class="big" id="btnPlay">▶ PLAY SOLO</button>
+        <button class="big alt" id="btnMulti">👥 MULTIPLAYER</button>
+        <button id="btnHow">❓ HOW TO PLAY</button>
+        <button id="btnSettings">⚙ SETTINGS</button>
+      </div>
+      <p class="foot">Arrows/WASD · Space honk · R emoji · Esc pause</p>
+    </section>
+
+    <section id="scrMulti" class="screen hidden">
+      <h2>MULTIPLAYER</h2>
+      <label>Your name <input id="inName" maxlength="12" placeholder="Speedy" autocomplete="off" /></label>
+      <div class="label">Car color</div>
+      <div id="colorPick" class="colors"></div>
+      <div class="menu">
+        <button class="big" id="btnQuick">⚡ QUICK MATCH</button>
+        <button class="big alt" id="btnCreate">🔒 CREATE PRIVATE ROOM</button>
+        <div class="row">
+          <input id="inCode" maxlength="6" placeholder="CODE" autocomplete="off" />
+          <button id="btnJoin">JOIN</button>
+          <button id="btnWatch" title="Spectate">👀 WATCH</button>
+        </div>
+        <button class="back">← BACK</button>
+      </div>
+    </section>
+
+    <section id="scrLobby" class="screen hidden">
+      <h2>LOBBY</h2>
+      <div class="code-box">Room code <b id="lobbyCode">------</b>
+        <button id="btnCopy" class="small">📋 Copy link</button>
+      </div>
+      <ul id="lobbyList"></ul>
+      <p id="lobbyHint" class="hint"></p>
+      <div class="menu">
+        <button class="big" id="btnReady">I'M READY!</button>
+        <div class="row host-only">
+          <label class="inline">Start level <input id="inStartLvl" type="number" min="1" max="50" value="1" /></label>
+          <button class="big" id="btnStart">🚦 START</button>
+        </div>
+        <button class="back" id="btnLeave">← LEAVE</button>
+      </div>
+    </section>
+
+    <section id="scrHow" class="screen hidden">
+      <h2>HOW TO PLAY</h2>
+      <div class="how">
+        <p>🚗 Drive from the <b>bottom</b> to the <b>top</b> of the road.</p>
+        <p>🪙 Coins <b>+10</b> · ⭐ Star <b>+50</b> &amp; speed boost</p>
+        <p>😎 Brush past traffic = <b>SWEET!</b> combo points. Crash = combo lost, <b>-20</b>.</p>
+        <p>🏁 First across the line: <b>+100</b> + time bonus. Others get 3 seconds to follow!</p>
+        <p>📯 HONK stuns nearby traffic for half a second.</p>
+        <p>🚦 On light levels, cross on <b>WALK</b>. Cones = roadworks!</p>
+        <hr />
+        <p><b>Keyboard:</b> Arrows / WASD move · Space honk · R emoji · Esc pause · M mute</p>
+        <p><b>Touch:</b> hold left/right half to steer · swipe up / ▲ to go · 📯 to honk</p>
+        <p><b>Gamepad:</b> stick/d-pad · A honk · X emoji · Start pause</p>
+      </div>
+      <div class="menu"><button class="back">← BACK</button></div>
+    </section>
+
+    <section id="scrSettings" class="screen hidden">
+      <h2>SETTINGS</h2>
+      <div class="settings">
+        <label class="tog"><input type="checkbox" id="setMute" /> Mute everything</label>
+        <label>🎵 Music <input type="range" id="setMusic" min="0" max="1" step="0.05" /></label>
+        <label>🔔 Sound FX <input type="range" id="setSfx" min="0" max="1" step="0.05" /></label>
+        <label class="tog"><input type="checkbox" id="setShake" /> Screen shake</label>
+        <label class="tog"><input type="checkbox" id="setReduced" /> Reduced motion</label>
+        <label class="tog"><input type="checkbox" id="setCB" /> Colorblind mode (car shapes + symbols)</label>
+        <label class="tog"><input type="checkbox" id="setFps" /> Show FPS</label>
+      </div>
+      <div class="menu"><button class="back">← BACK</button></div>
+    </section>
+
+    <section id="scrPause" class="screen hidden overlay">
+      <h2>PAUSED</h2>
+      <p id="pauseNote" class="hint"></p>
+      <div class="menu">
+        <button class="big" id="btnResume">▶ RESUME</button>
+        <button id="btnPauseSettings">⚙ SETTINGS</button>
+        <button id="btnEndGame">🏁 END GAME</button>
+        <button id="btnQuit">🚪 QUIT TO TITLE</button>
+      </div>
+    </section>
+
+    <section id="scrResults" class="screen hidden overlay">
+      <h2 id="resTitle">RESULTS</h2>
+      <div id="podium"></div>
+      <div id="awards"></div>
+      <ol id="resList"></ol>
+      <div class="menu">
+        <button class="big" id="btnAgain">🔁 PLAY AGAIN</button>
+        <button id="btnResQuit">🚪 TITLE</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="levelCard" class="hidden">
+    <div class="lc-inner">
+      <div class="lc-small" id="lcSmall">LEVEL UP!</div>
+      <div class="lc-big" id="lcLevel">LEVEL 1</div>
+      <ul id="lcNews"></ul>
+      <div class="lc-count" id="lcCount">3</div>
+    </div>
+  </div>
+
+  <div id="tip" class="hidden">
+    <div class="tip-inner">
+      <b>Quick tip!</b>
+      <p>Arrows/WASD (or hold left/right side &amp; swipe up) to drive to the top.<br />Brush past cars for SWEET! combos. Space / 📯 to HONK.</p>
+      <button id="btnTipOk">GOT IT!</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="fps" class="hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/config.js"></script>
+  <script src="/shared/sim.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
