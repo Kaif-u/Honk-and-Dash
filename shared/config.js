@@ -59,7 +59,7 @@
       bus:   { w: 152, h: 46, speedMul: 0.86 },
       bike:  { w: 44,  h: 22, speedMul: 1.35 }, // weaves between same-direction lanes
       cart:  { w: 32,  h: 28, speedMul: 1.05 }, // runaway shopping cart (wobbles)
-      tire:  { w: 30,  h: 30, speedMul: 1.15 }, // rolling tire (bounces)
+      tire:  { w: 34,  h: 20, speedMul: 1.15 }, // runaway tyre rolling along the lane
     },
 
     themes: ['city', 'desert', 'snow', 'neon', 'beach'],
@@ -68,6 +68,50 @@
     colors: ['#ff3cac', '#00e5ff', '#ffe14d', '#7cff6b', '#ff8a3d', '#b46bff', '#ffffff', '#ff5252'],
     shapes: ['●', '▲', '■', '◆', '★', '✚', '♥', '⬟'],   // colorblind-mode roof symbols
     emojis: ['😂', '😱', '😎', '🤬', '👏', '🐔', '💩', '❤️'],
+
+    // ---- Player cars: pick one in the lobby. Stats are small, fair nudges; hitboxes stay identical
+    // so no car is unfairly bigger in traffic. body = which drawing to use (see client/js/cars.js).
+    playerCars: [
+      { id: 'taxi',    name: 'Taxi Tony',    body: 'taxi',    accelMul: 1.00, speedMul: 1.00, frictionMul: 1.00, mass: 1.0, blurb: 'Balanced. Reliable.' },
+      { id: 'hotrod',  name: 'Flame Rod',    body: 'hotrod',  accelMul: 1.12, speedMul: 1.12, frictionMul: 1.00, mass: 0.9, blurb: 'Fast. Flames included.' },
+      { id: 'bubble',  name: 'Bubble Bop',   body: 'bubble',  accelMul: 1.00, speedMul: 0.92, frictionMul: 0.85, mass: 0.9, blurb: 'Bouncy and slidy.' },
+      { id: 'monster', name: 'Big Rumble',   body: 'monster', accelMul: 0.82, speedMul: 0.92, frictionMul: 1.20, mass: 1.6, blurb: 'Slow, but hard to shove.' },
+      { id: 'buggy',   name: 'Dune Buggy',   body: 'buggy',   accelMul: 1.25, speedMul: 1.00, frictionMul: 0.75, mass: 0.9, blurb: 'Snappy and sideways.' },
+      { id: 'mini',    name: 'Pocket Mini',  body: 'mini',    accelMul: 1.30, speedMul: 0.95, frictionMul: 1.00, mass: 0.7, blurb: 'Tiny. Zippy. Wobbly.' },
+    ],
+    accessories: [
+      { id: 'none',      name: 'None' },
+      { id: 'antenna',   name: 'Antenna' },
+      { id: 'spoiler',   name: 'Spoiler' },
+      { id: 'dice',      name: 'Fuzzy dice' },
+      { id: 'flag',      name: 'Race flag' },
+      { id: 'crown',     name: 'Crown' },
+      { id: 'duck',      name: 'Rubber duck' },
+      { id: 'propeller', name: 'Propeller' },
+      { id: 'cone',      name: 'Cone hat' },
+    ],
+    decals: [
+      { id: 'none',    name: 'Plain' },
+      { id: 'stripes', name: 'Racing stripes' },
+      { id: 'flames',  name: 'Flames' },
+      { id: 'dots',    name: 'Polka dots' },
+      { id: 'bolt',    name: 'Lightning' },
+      { id: 'checker', name: 'Checker' },
+      { id: 'stars',   name: 'Stars' },
+    ],
+    trails: [ // what you leave behind while a star boost is active
+      { id: 'rainbow', name: 'Rainbow' },
+      { id: 'fire',    name: 'Fire' },
+      { id: 'hearts',  name: 'Hearts' },
+      { id: 'bubbles', name: 'Bubbles' },
+      { id: 'stars',   name: 'Stardust' },
+    ],
+    hornStyles: [
+      { id: 'parp',  name: 'Parp',   pitch: 1.0 },
+      { id: 'beep',  name: 'Beep',   pitch: 1.3 },
+      { id: 'honk',  name: 'Honk',   pitch: 0.75 },
+      { id: 'squeak',name: 'Squeak', pitch: 1.6 },
+    ],
 
     // ---------------- LEVELS 1–10 (hand tuned) ----------------
     // speed: base lane speed px/s  | spawn: avg seconds between spawns per lane
@@ -117,6 +161,10 @@
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
+
+  CONFIG.carById = function (id) {
+    return CONFIG.playerCars.find((c) => c.id === id) || CONFIG.playerCars[0];
+  };
 
   CONFIG.themeFor = function (n) {
     return CONFIG.themes[Math.floor((n - 1) / CONFIG.themeEvery) % CONFIG.themes.length];

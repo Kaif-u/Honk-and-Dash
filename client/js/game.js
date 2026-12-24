@@ -65,7 +65,8 @@ export class Game {
     if (!this.pred || !me || !this.latest) return;
     if (this.latest.ph === 'playing' && !me.cr && !me.f && me.on) {
       this.pred.boostT = me.b ? 1 : 0;
-      S.stepPlayer(this.pred, inp, Math.min(dt, 0.05), this.lanes, this.level && this.level.lvl.rain);
+      const info = this.app.playerInfo(this.app.pid);
+      S.stepPlayer(this.pred, inp, Math.min(dt, 0.05), this.lanes, this.level && this.level.lvl.rain, C.carById(info && info.car));
       const now = performance.now();
       this.hist.push({ t: now, x: this.pred.x, y: this.pred.y });
       while (this.hist.length && now - this.hist[0].t > 1000) this.hist.shift();
@@ -111,6 +112,8 @@ export class Game {
       v.x += (tx - v.x) * Math.min(1, dt * 18);
       v.y += (y - v.y) * Math.min(1, dt * 14);
       v.vx = vx; v.stun = stun; v.sig = sig; v.spin += vx * dt / 15;
+      // facing comes from the lane, so a car stopped at a red light doesn't flip around
+      v.dir = S.laneDir(Math.max(0, Math.min(this.lanes - 1, Math.floor((v.y - S.roadTop()) / C.world.laneHeight))), this.lanes);
       seen.add(id);
     }
     for (const id of this.vehicles.keys()) if (!seen.has(id)) this.vehicles.delete(id);

@@ -47,7 +47,7 @@ class App {
   cycleSpectate(d) { this.specIdx += d; }
   isMe(pid) { return pid === this.pid; }
 
-  startSolo() { this.net.join({ mode: 'solo', name: this.ui.profile.name || 'You', color: this.ui.profile.color }); }
+  startSolo() { this.net.join({ ...this.ui.customMsg(), mode: 'solo', name: this.ui.profile.name || 'You' }); }
 
   honk() {
     if (!this.inGame || this.spectator) return;
@@ -106,7 +106,7 @@ class App {
           R.burst(e.x, e.y, mine ? 40 : 24, ['#ff3cac', '#ffe14d', '#00e5ff', '#7cff6b', '#fff']);
           R.burst(e.x, e.y, 16, ['#ffd23f', '#ff8a3d'], 'spark', 380);
           R.pop(e.x, e.y - 20, e.word, '#ff3cac', mine ? 40 : 30);
-          if (mine) { R.pop(e.x + 30, e.y + 20, e.pts, '#ff5252', 22); R.addShake(14); } else R.addShake(3);
+          if (mine) { R.pop(e.x + 30, e.y + 20, e.pts, '#ff5252', 22); R.addShake(14); R.flash(0.4); R.punch(0.12); } else R.addShake(3);
           R.squash(e.pid, 1.5, 0.6); A.crash();
           break;
         case 'coin':
@@ -115,16 +115,17 @@ class App {
           break;
         case 'star':
           R.burst(e.x, e.y, 30, ['#ff3cac', '#ffe14d', '#00e5ff', '#7cff6b', '#b46bff']);
-          R.pop(e.x, e.y - 20, mine ? 'BOOST!' : '⭐', '#7cff6b', 34); A.star();
+          R.pop(e.x, e.y - 20, mine ? 'BOOST!' : '⭐', '#7cff6b', 34); A.star(); if (mine) { R.flash(0.2); R.punch(-0.08); }
           break;
         case 'near':
-          if (mine) { R.pop(e.x, e.y - 30, e.combo > 1 ? `SWEET! x${e.combo}` : 'SWEET!', '#00e5ff', 22 + Math.min(e.combo, 8) * 2); A.near(e.combo); R.squash(e.pid, 0.85, 1.2); }
+          if (mine) { R.pop(e.x, e.y - 30, e.combo > 1 ? `SWEET! x${e.combo}` : 'SWEET!', '#00e5ff', 22 + Math.min(e.combo, 8) * 2); A.near(e.combo); R.squash(e.pid, 0.85, 1.2); R.punch(0.04 + Math.min(e.combo, 6) * 0.01); }
           break;
         case 'honk': {
           const info = this.playerInfo(e.pid);
-          R.ring(e.x, e.y, info ? C.colors[info.colorIdx] : '#fff'); R.squash(e.pid, 1.25, 0.8);
+          R.ring(e.x, e.y, info ? C.colors[info.colorIdx] : '#fff'); R.squash(e.pid, 1.25, 0.8); R.honked(e.pid);
           R.pop(e.x, e.y - 40, 'HONK!', '#ffe14d', mine ? 24 : 18);
-          A.honk(1 + ((info ? info.slot : 0) % 4) * 0.12, mine ? 1 : 0.6);
+          const horn = C.hornStyles.find((h) => h.id === (info && info.horn)) || C.hornStyles[0];
+          A.honk(horn.pitch, mine ? 1 : 0.6); // each player's chosen horn sound
           break;
         }
         case 'bump':
@@ -134,7 +135,7 @@ class App {
         case 'finish':
           R.burst(e.x, e.y, mine ? 60 : 25, ['#ff3cac', '#ffe14d', '#00e5ff', '#7cff6b', '#b46bff']);
           R.pop(e.x, e.y + 30, (e.first ? 'FIRST! +' : 'FINISH! +') + e.pts, '#7cff6b', mine ? 34 : 22);
-          if (mine) A.finish(); else if (e.first) this.ui.toast(`${name(e.pid)} crossed first! HURRY!`);
+          R.victory(e.pid); if (mine) { A.finish(); R.punch(0.1); } else if (e.first) this.ui.toast(`${name(e.pid)} crossed first! HURRY!`);
           break;
         case 'respawn': if (mine) A.boing(); R.squash(e.pid, 0.6, 1.4); break;
         case 'levelend': if (e.cleared) { this.ui.toast('LEVEL CLEAR! 🎉'); } else { this.ui.toast("TIME'S UP! ⏰"); A.sad(); } break;

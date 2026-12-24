@@ -27,10 +27,12 @@
    * Integrate one player step. inp = {dx, dy} in [-1, 1].
    * Acceleration + exponential friction gives a snappy-but-slidy feel; rain lowers grip.
    */
-  function stepPlayer(p, inp, dt, lanes, rain) {
-    const ga = rain ? C.rainGrip.accel : 1;
-    const gf = rain ? C.rainGrip.friction : 1;
-    const max = P.maxSpeed * (p.boostT > 0 ? P.boostMult : 1);
+  function stepPlayer(p, inp, dt, lanes, rain, car) {
+    // car = a playerCars entry (stats); missing = neutral. Rain lowers grip for everyone.
+    const cm = car || { accelMul: 1, speedMul: 1, frictionMul: 1 };
+    const ga = (rain ? C.rainGrip.accel : 1) * cm.accelMul;
+    const gf = (rain ? C.rainGrip.friction : 1) * cm.frictionMul;
+    const max = P.maxSpeed * cm.speedMul * (p.boostT > 0 ? P.boostMult : 1);
     let dx = Math.max(-1, Math.min(1, +inp.dx || 0));
     let dy = Math.max(-1, Math.min(1, +inp.dy || 0));
     const len = Math.hypot(dx, dy);

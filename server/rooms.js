@@ -14,6 +14,15 @@ const DT = 1 / C.server.tickRate;
 let pidCounter = 1;
 
 const r1 = (n) => Math.round(n * 10) / 10;
+// Customisation: validate what a client sends; fall back to safe defaults.
+function custom(m = {}, cur = {}) {
+  const car = C.playerCars.find((c) => c.id === m.car) || C.carById(cur.car);
+  const acc = C.accessories.find((a) => a.id === m.acc) || C.accessories.find((a) => a.id === cur.acc) || C.accessories[0];
+  const horn = C.hornStyles.find((h) => h.id === m.horn) || C.hornStyles.find((h) => h.id === cur.horn) || C.hornStyles[0];
+  const decal = C.decals.find((d) => d.id === m.decal) || C.decals.find((d) => d.id === cur.decal) || C.decals[0];
+  const trail = C.trails.find((d) => d.id === m.trail) || C.trails.find((d) => d.id === cur.trail) || C.trails[0];
+  return { car: car.id, acc: acc.id, horn: horn.id, decal: decal.id, trail: trail.id, mass: car.mass || 1 };
+}
 function cleanName(n) {
   n = String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, C.server.maxNameLength);
   return n || 'Driver' + Math.floor(10 + Math.random() * 90);
@@ -34,7 +43,7 @@ class Room {
   }
 
   // ---------- membership ----------
-  addPlayer(socket, name, colorIdx) {
+  addPlayer(socket, name, colorIdx, cust) {
     const used = new Set([...this.players.values()].map((p) => p.colorIdx));
     let ci = Number.isInteger(colorIdx) && colorIdx >= 0 && colorIdx < C.colors.length ? colorIdx : 0;
     if (used.has(ci)) ci = C.colors.findIndex((_, i) => !used.has(i));
@@ -43,6 +52,7 @@ class Room {
     const p = {
       id: 'p' + (pidCounter++).toString(36), token: crypto.randomBytes(12).toString('hex'),
       name: cleanName(name), colorIdx: ci, slot, socketId: socket.id, connected: true, ready: this.solo, discAt: 0,
+      ...custom(cust),
       x: 0, y: 0, vx: 0, vy: 0, input: { dx: 0, dy: 0 }, crashT: 0, invulnT: 0, boostT: 0, hornCd: 0, bumpCd: 0,
       score: 0, combo: 0, bestCombo: 0, crashes: 0, coins: 0, nearMisses: 0, finishes: 0, finished: false,
       nearSet: new Set(), awarded: new Set(),
@@ -75,6 +85,7 @@ class Room {
       startLevel: this.startLevel, spectators: this.spectators.size,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, colorIdx: p.colorIdx, slot: p.slot, ready: p.ready, connected: p.connected, score: p.score,
+        car: p.car, acc: p.acc, horn: p.horn, decal: p.decal, trail: p.trail,
       })),
     };
   }
@@ -201,7 +212,7 @@ class Room {
         }
         continue;
       }
-      S.stepPlayer(p, p.input, DT, lvl.lanes, lvl.rain);
+      S.stepPlayer(p, p.input, DT, lvl.lanes, lvl.rain, C.carById(p.car));
       active.push(p);
     }
 
@@ -381,7 +392,7 @@ class RoomManager {
         room = open.find((r) => r.phase === 'lobby') || open[0] || this.createRoom({ isPublic: true });
       }
       if (room.players.size >= C.server.maxPlayers) return socket.emit('err', { msg: 'Room is full (8 max). Try spectating!' });
-      const p = room.addPlayer(socket, msg.name, msg.color);
+      const p = room.addPlayer(socket, msg.name, msg.color, { car: msg.car, acc: msg.acc, horn: msg.horn, decal: msg.decal, trail: msg.trail });
       this.join(socket, room, p);
       if (room.solo) room.startGame();
     });
@@ -394,6 +405,7 @@ class RoomManager {
       if (m.name) p.name = cleanName(m.name);
       const ci = m.color | 0;
       if (ci >= 0 && ci < C.colors.length && ![...room.players.values()].some((o) => o !== p && o.colorIdx === ci)) p.colorIdx = ci;
+      Object.assign(p, custom(m, p));   // car, accessory and horn can change in the lobby
       room.broadcastLobby();
     });
 

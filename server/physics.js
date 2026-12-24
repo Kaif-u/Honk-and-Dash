@@ -51,8 +51,9 @@ function bumpPlayers(list) {
       if (d >= 2 * R || d === 0) continue;
       const nx = dx / d, ny = dy / d, push = (2 * R - d) / 2;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
-      a.vx -= nx * P.bumpImpulse; a.vy -= ny * P.bumpImpulse;
-      b.vx += nx * P.bumpImpulse; b.vy += ny * P.bumpImpulse;
+      const ma = a.mass || 1, mb = b.mass || 1; // heavier cars are shoved less
+      a.vx -= nx * P.bumpImpulse / ma; a.vy -= ny * P.bumpImpulse / ma;
+      b.vx += nx * P.bumpImpulse / mb; b.vy += ny * P.bumpImpulse / mb;
       if (!a.bumpCd && !b.bumpCd) bumps.push([a, b]);
       a.bumpCd = b.bumpCd = 0.3;
     }

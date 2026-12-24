@@ -1,6 +1,8 @@
 // DOM screens, settings, HUD, lobby, level card, results, emoji wheel, toasts.
+import { drawPlayerCar, INK } from './sprites.js';
 const C = window.HD_CONFIG;
 const $ = (id) => document.getElementById(id);
+const DEFAULT_PROFILE_KEYS = ['name', 'color', 'car', 'acc', 'horn'];
 const DEFAULTS = { muted: false, music: 0.5, sfx: 0.8, shake: true, reduced: false, colorblind: false, fps: false };
 
 export class UI {
@@ -8,7 +10,7 @@ export class UI {
     this.app = app;
     this.settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('hd_settings') || '{}') };
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches && localStorage.getItem('hd_settings') === null) this.settings.reduced = true;
-    this.profile = { name: '', color: Math.floor(Math.random() * 8), ...JSON.parse(localStorage.getItem('hd_profile') || '{}') };
+    this.profile = { name: '', color: Math.floor(Math.random() * 8), car: 'taxi', acc: 'none', horn: 'parp', decal: 'none', trail: 'rainbow', ...JSON.parse(localStorage.getItem('hd_profile') || '{}') };
     this.paused = false; this.wheelOpen = false; this.prevScreen = 'scrTitle'; this.hudTick = 0;
     this.bind(); this.applySettings();
   }
@@ -29,6 +31,11 @@ export class UI {
     const go = (id) => () => { a.audio.init(); a.audio.pop(); this.prevScreen = this.current || 'scrTitle'; this.show(id); };
     $('btnPlay').onclick = () => { a.audio.init(); a.startSolo(); };
     $('btnMulti').onclick = go('scrMulti');
+    $('btnGarage').onclick = () => { go('scrGarage')(); this.startGarage(); };
+    $('btnMultiGarage').onclick = () => { go('scrGarage')(); this.startGarage(); };
+    $('btnGarageDone').onclick = () => { a.audio.pop(); const back = this.prevScreen && this.prevScreen !== 'scrGarage' ? this.prevScreen : 'scrTitle'; this.show(back); this.prevScreen = 'scrTitle'; this.renderMini(); };
+    $('btnTestHonk').onclick = () => { a.audio.init(); const h = C.hornStyles.find((x) => x.id === this.profile.horn) || C.hornStyles[0]; a.audio.honk(h.pitch, 0.8); this.gar.honk = 0.7; this.gar.sq = 1.3; };
+    $('btnTestBoost').onclick = () => { a.audio.init(); a.audio.star(); this.gar.boost = 2.5; };
     $('btnHow').onclick = go('scrHow');
     $('btnSettings').onclick = go('scrSettings');
     document.querySelectorAll('.back').forEach((b) => { if (b.id !== 'btnLeave') b.onclick = () => { a.audio.pop(); this.show(this.prevScreen === this.current ? 'scrTitle' : this.prevScreen); this.prevScreen = 'scrTitle'; if (this.paused) this.show('scrPause'); }; });
@@ -37,7 +44,8 @@ export class UI {
     $('inName').value = this.profile.name;
     $('inName').oninput = () => { this.profile.name = $('inName').value.slice(0, 12); this.saveProfile(); };
     this.renderColors();
-    const mp = (mode, extra = {}) => () => { a.audio.init(); a.net.join({ mode, name: this.profile.name, color: this.profile.color, ...extra }); };
+    this.renderCustom();
+    const mp = (mode, extra = {}) => () => { a.audio.init(); a.net.join({ mode, ...this.customMsg(), ...extra }); };
     $('btnQuick').onclick = mp('quick');
     $('btnCreate').onclick = mp('create');
     $('btnJoin').onclick = () => { const code = $('inCode').value.trim().toUpperCase(); if (code.length < 4) return this.toast('Enter a room code'); mp('join', { room: code })(); };
@@ -96,9 +104,115 @@ export class UI {
       const b = document.createElement('button');
       b.style.background = c; b.className = (i === this.profile.color ? 'sel' : '') + (taken.has(i) ? ' taken' : '');
       if (this.settings.colorblind) b.textContent = C.shapes[i];
-      b.onclick = () => { this.profile.color = i; this.saveProfile(); this.renderColors(); if (this.app.pid) this.app.net.emit('profile', { color: i, name: this.profile.name }); };
+      b.onclick = () => { this.profile.color = i; this.saveProfile(); this.renderColors(); this.renderCustom(); this.syncProfile(); };
       wrap.appendChild(b);
     });
+  }
+
+  customMsg() { const p = this.profile; return { name: p.name, color: p.color, car: p.car, acc: p.acc, horn: p.horn, decal: p.decal, trail: p.trail }; }
+
+  /** Garage pickers. Every change is saved and sent to the room live. */
+  renderCustom() {
+    const pick = (id, list, key, render, sound) => {
+      const wrap = $(id); if (!wrap) return; wrap.innerHTML = '';
+      for (const item of list) {
+        const b = document.createElement('button');
+        b.className = this.profile[key] === item.id ? 'sel' : '';
+        b.append(...render(item));
+        b.onclick = () => {
+          this.profile[key] = item.id; this.saveProfile(); this.renderCustom(); this.syncProfile(); this.app.audio.init();
+          if (sound) sound(item); else this.app.audio.pop();
+          if (this.gar) { this.gar.sq = 1.25; if (key === 'trail') this.gar.boost = 2; }
+        };
+        wrap.appendChild(b);
+      }
+    };
+    const col = C.colors[this.profile.color];
+    pick('carPick', C.playerCars, 'car', (car) => {
+      const cv = document.createElement('canvas'); cv.width = 112; cv.height = 124; cv.style.width = '56px'; cv.style.height = '62px';
+      this.drawCarPreview(cv, { ...this.profile, car: car.id, acc: 'none' }, 2);
+      const nm = document.createElement('b'); nm.textContent = car.name;
+      return [cv, nm];
+    }, () => this.app.audio.boing && this.app.audio.boing());
+    const chip = (emoji) => (x) => [document.createTextNode((emoji[x.id] || '') + ' ' + x.name)];
+    pick('decalPick', C.decals, 'decal', chip({ none: '⬜', stripes: '🏁', flames: '🔥', dots: '🔴', bolt: '⚡', checker: '♟️', stars: '⭐' }));
+    pick('accPick', C.accessories, 'acc', chip({ none: '🚫', antenna: '📡', spoiler: '🪽', dice: '🎲', flag: '🏳️', crown: '👑', duck: '🦆', propeller: '🚁', cone: '🚧' }));
+    pick('trailPick', C.trails, 'trail', chip({ rainbow: '🌈', fire: '🔥', hearts: '💖', bubbles: '🫧', stars: '✨' }));
+    pick('hornPick', C.hornStyles, 'horn', (h) => [document.createTextNode('📯 ' + h.name)], (h) => { this.app.audio.honk(h.pitch || 1, 0.6); if (this.gar) this.gar.honk = 0.6; });
+    const car = C.carById(this.profile.car);
+    if ($('garageName')) { $('garageName').textContent = car.name; $('garageBlurb').textContent = car.blurb; }
+    if ($('garageStats')) {
+      const bar = (label, v, lo, hi) => `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(Math.max(0.08, Math.min(1, (v - lo) / (hi - lo))) * 100)}%;background:${col}"></b></i></div>`;
+      $('garageStats').innerHTML = bar('Speed', car.speedMul, 0.8, 1.15) + bar('Zip', car.accelMul, 0.75, 1.35) + bar('Grip', 2 - car.frictionMul, 0.75, 1.3) + bar('Heft', car.mass, 0.6, 1.7);
+    }
+    this.renderMini();
+  }
+
+  renderMini() {
+    const cv = $('multiPreview'); if (!cv) return;
+    this.drawCarPreview(cv, this.profile, 1);
+    $('multiCarName').textContent = C.carById(this.profile.car).name;
+  }
+
+  /** Still portrait of a car, using the same drawing as the game. */
+  drawCarPreview(cv, prof, k = 1) {
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const s = Math.min(cv.width / 46, cv.height / 60);
+    ctx.save(); ctx.translate(cv.width / 2, cv.height / 2 - 2 * k); ctx.scale(s, s);
+    drawPlayerCar(ctx, { car: prof.car, acc: prof.acc, decal: prof.decal, color: C.colors[prof.color], t: 0.5, vx: 0, vy: 0 });
+    ctx.restore();
+  }
+
+  /** Animated turntable in the garage. */
+  startGarage() {
+    this.renderCustom();
+    this.gar = { t: 0, honk: 0, boost: 0, sq: 1, vsq: 0, trail: [] };
+    const cv = $('garageCv'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = 320 * dpr; cv.height = 320 * dpr;
+    let last = performance.now(); const mine = this.gar;
+    const loop = (now) => {
+      if (this.current !== 'scrGarage' || this.gar !== mine) return;
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const g = this.gar; g.t += dt; g.honk = Math.max(0, g.honk - dt); g.boost = Math.max(0, g.boost - dt);
+      g.vsq += ((1 - g.sq) * 160 - g.vsq * 11) * dt; g.sq += g.vsq * dt;
+      const ctx = cv.getContext('2d'), P = this.profile, col = C.colors[P.color];
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, 320, 320);
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      // spotlight + turntable
+      const sp = ctx.createRadialGradient(160, 170, 10, 160, 170, 170); sp.addColorStop(0, 'rgba(255,255,255,.18)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sp; ctx.fillRect(0, 0, 320, 320);
+      ctx.fillStyle = 'rgba(18,6,40,.5)'; ctx.beginPath(); ctx.ellipse(166, 178, 122, 122, 0, 0, Math.PI * 2); ctx.fill();
+      const tt = ctx.createLinearGradient(0, 40, 0, 290); tt.addColorStop(0, '#4a3a8a'); tt.addColorStop(1, '#241a4d');
+      ctx.fillStyle = tt; ctx.beginPath(); ctx.ellipse(160, 170, 122, 122, 0, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.save(); ctx.translate(160, 170); ctx.rotate(g.t * 0.5);
+      for (let i = 0; i < 24; i++) { ctx.rotate(Math.PI / 12); ctx.fillStyle = i % 2 ? col : '#ffffff'; ctx.globalAlpha = 0.85; ctx.fillRect(108, -3, 10, 6); }
+      ctx.globalAlpha = 1; ctx.restore();
+      ctx.beginPath(); ctx.ellipse(160, 170, 100, 100, 0, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
+      // the car spins slowly on the turntable
+      const ang = g.t * 0.6, s = 3.1;
+      ctx.save(); ctx.translate(160, 170); ctx.rotate(ang);
+      if (g.boost > 0) { // trail spirals out behind the car
+        g.trail.push({ x: 0, y: 30 * s / 3.1, t: this.app.renderer.t, a: ang }); if (g.trail.length > 22) g.trail.shift();
+      } else if (g.trail.length) g.trail.shift();
+      ctx.save(); ctx.scale(s, s);
+      const n = g.trail.length, pts = g.trail.map((p, i) => ({ x: Math.sin(p.t * 7) * 3, y: 27 + (n - i) * 2.4, t: p.t }));
+      this.app.renderer.drawTrail(ctx, pts, P.trail || 'rainbow', col);
+      ctx.scale(g.sq, 2 - g.sq);
+      drawPlayerCar(ctx, { car: P.car, acc: P.acc, decal: P.decal, color: col, t: g.t, vx: Math.sin(g.t * 1.3) * 120, vy: -60, boost: g.boost > 0, honk: g.honk > 0, blinkSeed: 0 });
+      ctx.restore(); ctx.restore();
+      if (g.honk > 0) { // HONK! comic word
+        ctx.save(); ctx.translate(250, 70); ctx.rotate(-0.2); const k = 1 + (0.7 - g.honk) * 0.5; ctx.scale(k, k);
+        ctx.font = '28px Bungee, Impact, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.strokeText('HONK!', 0, 0); ctx.fillStyle = '#ffe14d'; ctx.fillText('HONK!', 0, 0); ctx.restore();
+      }
+    };
+    requestAnimationFrame(loop);
+  }
+
+  syncProfile() {
+    if (this.app.code) this.app.net.emit('profile', this.customMsg());
   }
 
   saveProfile() { localStorage.setItem('hd_profile', JSON.stringify(this.profile)); }
@@ -139,7 +253,8 @@ export class UI {
     for (const p of m.players) {
       const li = document.createElement('li');
       const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = C.colors[p.colorIdx]; dot.textContent = C.shapes[p.slot % 8];
-      const nm = document.createElement('span'); nm.textContent = (p.id === m.hostId ? '👑 ' : '') + p.name + (p.id === a.pid ? ' (you)' : '') + (p.connected ? '' : ' 💤');
+      const carName = C.carById(p.car).name;
+      const nm = document.createElement('span'); nm.textContent = (p.id === m.hostId ? '👑 ' : '') + p.name + ' · ' + carName + (p.id === a.pid ? ' (you)' : '') + (p.connected ? '' : ' 💤');
       const st = document.createElement('span'); st.className = 'st' + (p.ready ? ' ok' : ''); st.textContent = p.ready ? 'READY!' : 'not ready';
       li.append(dot, nm, st); ul.appendChild(li);
     }

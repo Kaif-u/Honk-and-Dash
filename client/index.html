@@ -48,6 +48,7 @@
       <div class="menu">
         <button class="big" id="btnPlay">▶ PLAY SOLO</button>
         <button class="big alt" id="btnMulti">👥 MULTIPLAYER</button>
+        <button class="big garage-btn" id="btnGarage">🔧 GARAGE</button>
         <button id="btnHow">❓ HOW TO PLAY</button>
         <button id="btnSettings">⚙ SETTINGS</button>
       </div>
@@ -57,8 +58,7 @@
     <section id="scrMulti" class="screen hidden">
       <h2>MULTIPLAYER</h2>
       <label>Your name <input id="inName" maxlength="12" placeholder="Speedy" autocomplete="off" /></label>
-      <div class="label">Car color</div>
-      <div id="colorPick" class="colors"></div>
+      <button class="mini-garage" id="btnMultiGarage"><canvas id="multiPreview" width="70" height="80"></canvas><span>Your ride<b id="multiCarName">Taxi Tony</b><small>Tap to customise 🔧</small></span></button>
       <div class="menu">
         <button class="big" id="btnQuick">⚡ QUICK MATCH</button>
         <button class="big alt" id="btnCreate">🔒 CREATE PRIVATE ROOM</button>
@@ -69,6 +69,33 @@
         </div>
         <button class="back">← BACK</button>
       </div>
+    </section>
+
+    <section id="scrGarage" class="screen hidden">
+      <h2>GARAGE</h2>
+      <div class="garage">
+        <div class="stage">
+          <canvas id="garageCv" width="320" height="320"></canvas>
+          <div class="stage-name"><b id="garageName">Taxi Tony</b><small id="garageBlurb"></small></div>
+          <div class="stats" id="garageStats"></div>
+          <div class="row"><button id="btnTestHonk" class="small">📯 HONK</button><button id="btnTestBoost" class="small">⭐ BOOST</button></div>
+        </div>
+        <div class="options">
+          <div class="label">Paint</div>
+          <div id="colorPick" class="colors"></div>
+          <div class="label">Car</div>
+          <div id="carPick" class="cars"></div>
+          <div class="label">Paint job</div>
+          <div id="decalPick" class="chips"></div>
+          <div class="label">Accessory</div>
+          <div id="accPick" class="chips"></div>
+          <div class="label">Boost trail</div>
+          <div id="trailPick" class="chips"></div>
+          <div class="label">Horn</div>
+          <div id="hornPick" class="chips"></div>
+        </div>
+      </div>
+      <div class="menu"><button class="big" id="btnGarageDone">✔ LOOKS FUNKY</button></div>
     </section>
 
     <section id="scrLobby" class="screen hidden">
