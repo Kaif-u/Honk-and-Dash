@@ -426,7 +426,7 @@ export class Scenery {
 
   /** Rebuild the static layer when the level, theme or resolution changes. */
   ensure(lvl, res) {
-    res = Math.max(1, Math.min(2, Math.round(res * 4) / 4));
+    res = Math.max(0.75, Math.min(1.5, Math.round(res * 4) / 4));
     const key = `${lvl.lanes}|${lvl.theme}|${lvl.lights ? 1 : 0}|${lvl.rain ? 1 : 0}|${res}|${this.fontsOk ? 1 : 0}`;
     if (key === this.key) return;
     this.key = key; this.themeName = lvl.theme; this.lvl = lvl;
@@ -459,9 +459,14 @@ export class Scenery {
     this.balloons = Array.from({ length: 13 }, (_, i) => ({ c: ['#ff3cac', '#00e5ff', '#ffe14d', '#7cff6b', '#b46bff', '#ff8a3d'][i % 6], ph: i * 1.7 }));
   }
 
-  drawStatic(ctx) {
+  /** Copy only the part of the pre-painted world that is on screen. */
+  drawStatic(ctx, view) {
     const L = this.layer; if (!L) return;
-    ctx.drawImage(L.cv, L.x0, L.y0, L.w, L.h);
+    const k = L.cv.width / L.w;
+    const x0 = Math.max(L.x0, Math.floor(view.x0)), y0 = Math.max(L.y0, Math.floor(view.y0));
+    const x1 = Math.min(L.x0 + L.w, Math.ceil(view.x1)), y1 = Math.min(L.y0 + L.h, Math.ceil(view.y1));
+    if (x1 <= x0 || y1 <= y0) return;
+    ctx.drawImage(L.cv, (x0 - L.x0) * k, (y0 - L.y0) * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
   }
 
   /** Animated things under the vehicles. */

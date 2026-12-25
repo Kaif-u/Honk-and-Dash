@@ -13,7 +13,7 @@
 const C = window.HD_CONFIG;
 const TAU = Math.PI * 2;
 export const INK = '#1b1033';
-const RES = 3;
+const RES = 2; // sprites are painted at 2x and stamped; plenty for the zoom levels we use
 
 // ---------------------------------------------------------------- colour helpers
 export function hsl2hex(h, s, l) {
@@ -461,13 +461,13 @@ export function drawTraffic(ctx, v, t, night, target) {
   }
   if (v.sig && Math.floor(t * 7) % 2) { // amber blinker on the side it's moving to
     const y = (v.sig > 0 ? 1 : -1) * (hh - 1);
-    ctx.save(); ctx.shadowColor = '#ffb300'; ctx.shadowBlur = 12;
-    for (const x of [hw - 5, -hw + 5]) { ell(ctx, x, y, 3.4, 3); fill(ctx, '#ffc23d'); }
+    ctx.save();
+    for (const x of [hw - 5, -hw + 5]) { ell(ctx, x, y, 6, 5.5); fill(ctx, 'rgba(255,190,40,.35)'); ell(ctx, x, y, 3.4, 3); fill(ctx, '#ffc23d'); }
     ctx.restore();
   }
   if (v.brake) { // brake lights
-    ctx.save(); ctx.shadowColor = '#ff2050'; ctx.shadowBlur = 10;
-    for (const s2 of [-1, 1]) { ell(ctx, -hw, s2 * (hh - 6), 2.6, 3.2); fill(ctx, '#ff5577'); }
+    ctx.save();
+    for (const s2 of [-1, 1]) { ell(ctx, -hw, s2 * (hh - 6), 5, 5.5); fill(ctx, 'rgba(255,40,90,.3)'); ell(ctx, -hw, s2 * (hh - 6), 2.6, 3.2); fill(ctx, '#ff5577'); }
     ctx.restore();
   }
   const vr = v.type === 'car' ? variantOf(v, 4) : 0;

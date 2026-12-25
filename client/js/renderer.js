@@ -25,7 +25,7 @@ export class Renderer {
   }
 
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr || 2);
     this.cv.width = Math.floor(innerWidth * this.dpr); this.cv.height = Math.floor(innerHeight * this.dpr);
     this.cw = innerWidth; this.ch = innerHeight;
     // Phones see ~560 world px and follow the car; big screens zoom in for chunkier art.
@@ -69,6 +69,12 @@ export class Renderer {
   render(dt, players, traffic) {
     const g = this.app.game, ctx = this.ctx, st = this.settings;
     this.t += dt;
+    // auto quality: a slow device drops to fewer pixels instead of stuttering
+    this.perfT = (this.perfT || 0) + dt; this.perfN = (this.perfN || 0) + 1;
+    if (this.perfT > 2) {
+      const fps = this.perfN / this.perfT; this.perfT = 0; this.perfN = 0;
+      if (fps < 45 && (this.maxDpr || 2) > 1) { this.maxDpr = Math.max(1, (this.maxDpr || 2) - 0.5); this.resize(); }
+    }
     let lvl = g.level ? g.level.lvl : null, info = (id) => this.app.playerInfo(id);
     if (!this.app.inGame || !lvl) { // attract mode behind the menus
       const d = this.demoScene(dt); lvl = d.lvl; players = d.players; traffic = d.traffic; info = d.info;
@@ -96,9 +102,9 @@ export class Renderer {
     this.shake *= Math.pow(0.002, dt);
     const shx = (Math.random() - 0.5) * this.shake, shy = (Math.random() - 0.5) * this.shake;
 
-    this.scenery.ensure(lvl, this.dpr * sc);
+    this.scenery.ensure(lvl, this.dpr * (this.demo ? sc : this.cam.scale)); // base zoom only, so camera punches never repaint the world
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
     ctx.fillStyle = th.ground; ctx.fillRect(0, 0, this.cw, this.ch);
     ctx.save();
     ctx.translate(this.cw / 2 + shx, this.ch / 2 + shy);
@@ -106,7 +112,8 @@ export class Renderer {
     ctx.translate(-this.cam.x, -this.cam.y);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
-    this.scenery.drawStatic(ctx);
+    const vx0 = this.cam.x - (this.cw / 2 + 20) / sc, vy0 = this.cam.y - (this.ch / 2 + 20) / sc;
+    this.scenery.drawStatic(ctx, { x0: vx0, y0: vy0, x1: vx0 + (this.cw + 40) / sc, y1: vy0 + (this.ch + 40) / sc });
     this.scenery.drawUnder(ctx, this.t, g);
     this.drawSkids(ctx, dt);
     if (!this.demo) { this.drawCoins(ctx, g); for (const [x, y] of g.cones || []) drawCone(ctx, x, y); }
@@ -190,15 +197,18 @@ export class Renderer {
   }
 
   drawHeadlights(ctx, traffic) {
+    if (!this.beamCv) {
+      const cv = document.createElement('canvas'); cv.width = 150; cv.height = 100;
+      const c = cv.getContext('2d'), g = c.createLinearGradient(0, 0, 150, 0);
+      g.addColorStop(0, 'rgba(255,240,170,.17)'); g.addColorStop(1, 'rgba(255,240,170,0)');
+      c.fillStyle = g; c.beginPath(); c.moveTo(0, 35); c.lineTo(150, 0); c.lineTo(150, 100); c.lineTo(0, 65); c.closePath(); c.fill();
+      this.beamCv = cv;
+    }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const v of traffic) {
       if (v.type === 'cart' || v.type === 'tire') continue;
-      const dir = v.dir || Math.sign(v.vx || 1), spec = C.vehicles[v.type], fx = v.x + dir * spec.w / 2;
-      const g = ctx.createLinearGradient(fx, 0, fx + dir * 150, 0);
-      g.addColorStop(0, 'rgba(255,240,170,.17)'); g.addColorStop(1, 'rgba(255,240,170,0)');
-      ctx.fillStyle = g; ctx.beginPath();
-      ctx.moveTo(fx, v.y - spec.h * 0.3); ctx.lineTo(fx + dir * 150, v.y - spec.h * 0.9); ctx.lineTo(fx + dir * 150, v.y + spec.h * 0.9); ctx.lineTo(fx, v.y + spec.h * 0.3);
-      ctx.closePath(); ctx.fill();
+      const dir = v.dir || Math.sign(v.vx || 1), spec = C.vehicles[v.type], fx = v.x + dir * spec.w / 2, h = spec.h * 1.8;
+      ctx.save(); ctx.translate(fx, v.y); ctx.scale(dir, 1); ctx.drawImage(this.beamCv, 0, -h / 2, 150, h); ctx.restore();
     }
     ctx.restore();
   }
@@ -367,11 +377,15 @@ export class Renderer {
   }
 
   drawCloudShadows(ctx, dt) {
+    if (!this.cloudCv) {
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 92;
+      const c = cv.getContext('2d'), g = c.createRadialGradient(64, 46, 8, 64, 46, 46);
+      g.addColorStop(0, 'rgba(30,10,70,.13)'); g.addColorStop(1, 'rgba(30,10,70,0)');
+      c.fillStyle = g; c.setTransform(1.4, 0, 0, 1, -25.6, 0); c.fillRect(0, 0, 128, 92); this.cloudCv = cv;
+    }
     for (const c of this.clouds) {
       c.x += c.v * dt; if (c.x - c.r > W + 500) { c.x = -500 - c.r; c.y = rand(-200, 700); }
-      const g = ctx.createRadialGradient(c.x, c.y, c.r * 0.2, c.x, c.y, c.r);
-      g.addColorStop(0, 'rgba(30,10,70,.13)'); g.addColorStop(1, 'rgba(30,10,70,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * 1.4, c.r, 0, 0, TAU); ctx.fill();
+      ctx.drawImage(this.cloudCv, c.x - c.r * 1.4, c.y - c.r, c.r * 2.8, c.r * 2);
     }
   }
 
@@ -398,12 +412,15 @@ export class Renderer {
   }
 
   drawVignette(ctx, th) {
+    // painted once into a small canvas and stretched: a full-screen gradient every frame is costly
     if (!this.vig || this.vig.c !== th.vignette) {
-      const g = ctx.createRadialGradient(this.cw / 2, this.ch / 2, Math.min(this.cw, this.ch) * 0.35, this.cw / 2, this.ch / 2, Math.hypot(this.cw, this.ch) * 0.62);
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160;
+      const c = cv.getContext('2d'), g = c.createRadialGradient(128, 80, 50, 128, 80, 152);
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, th.vignette);
-      this.vig = { g, c: th.vignette };
+      c.fillStyle = g; c.fillRect(0, 0, 256, 160);
+      this.vig = { cv, c: th.vignette };
     }
-    ctx.fillStyle = this.vig.g; ctx.fillRect(0, 0, this.cw, this.ch);
+    ctx.drawImage(this.vig.cv, 0, 0, this.cw, this.ch);
   }
 
   drawSpeedLines(ctx) {
