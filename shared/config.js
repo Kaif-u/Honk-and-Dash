@@ -62,6 +62,8 @@
       tire:  { w: 34,  h: 20, speedMul: 1.15 }, // runaway tyre rolling along the lane
     },
 
+    // Buy Me a Coffee link shown on the Title and Results screens. Replace with your own page.
+    BMAC_URL: 'https://www.buymeacoffee.com/YOUR_NAME',
     themes: ['city', 'desert', 'snow', 'neon', 'beach'],
     themeEvery: 5,
 
@@ -78,6 +80,8 @@
       { id: 'monster', name: 'Big Rumble',   body: 'monster', accelMul: 0.82, speedMul: 0.92, frictionMul: 1.20, mass: 1.6, blurb: 'Slow, but hard to shove.' },
       { id: 'buggy',   name: 'Dune Buggy',   body: 'buggy',   accelMul: 1.25, speedMul: 1.00, frictionMul: 0.75, mass: 0.9, blurb: 'Snappy and sideways.' },
       { id: 'mini',    name: 'Pocket Mini',  body: 'mini',    accelMul: 1.30, speedMul: 0.95, frictionMul: 1.00, mass: 0.7, blurb: 'Tiny. Zippy. Wobbly.' },
+      // streak reward: same handling as the taxi, it's a looks-only prize (no pay-to-win)
+      { id: 'disco',   name: 'Disco Dan',    body: 'disco',   accelMul: 1.00, speedMul: 1.00, frictionMul: 1.00, mass: 1.1, blurb: 'Rare! Brings the party.', unlock: 'streak7', unlockText: 'Reach a 7-day streak' },
     ],
     accessories: [
       { id: 'none',      name: 'None' },
@@ -105,6 +109,7 @@
       { id: 'hearts',  name: 'Hearts' },
       { id: 'bubbles', name: 'Bubbles' },
       { id: 'stars',   name: 'Stardust' },
+      { id: 'confetti', name: 'Confetti', unlock: 'streak3', unlockText: 'Reach a 3-day streak' },
     ],
     hornStyles: [
       { id: 'parp',  name: 'Parp',   pitch: 1.0 },
@@ -119,40 +124,40 @@
     // types: spawn weights | weave: bike lane-change attempts per second
     levels: [
       null,
-      { lanes: 2, speed: 85,  spawn: 5.5,  gapTime: 1.5,  types: { car: 1 }, coins: 'scattered', coinCount: 8,
+      { lanes: 4, speed: 78,  spawn: 8.00,  gapTime: 1.7,  types: { car: 1 }, coins: 'scattered', coinCount: 10,
         star: false, cones: false, lights: false, rain: false, weave: 0, timer: 90,
-        news: ['Cross the road, grab coins, reach the top!', 'Near-misses = SWEET! combo points'] },
-      { lanes: 3, speed: 95,  spawn: 5.0,  gapTime: 1.35, types: { car: 3, truck: 1 }, coins: 'trails', coinCount: 14,
+        news: ['Cross the road, grab coins, reach the top!', 'Take your time: traffic is slow and friendly', 'Near-misses = SWEET! combo points'] },
+      { lanes: 4, speed: 88,  spawn: 9.50,  gapTime: 1.5,  types: { car: 3, truck: 1 }, coins: 'trails', coinCount: 14,
         star: true, cones: false, lights: false, rain: false, weave: 0, timer: 90,
-        news: ['NEW: 3rd lane!', 'NEW: Trucks! Big & slow.', 'NEW: Coin trails + ⭐ Star = speed boost!'] },
-      { lanes: 3, speed: 105, spawn: 4.4,  gapTime: 1.25, types: { car: 3, truck: 1.4 }, coins: 'trails', coinCount: 16,
-        star: true, cones: false, lights: false, rain: false, weave: 0, timer: 90,
-        news: ['More cars, more trucks. Keep honking!'] },
-      { lanes: 3, speed: 121, spawn: 2.9, gapTime: 1.15, types: { car: 3, truck: 1, bus: 1, bike: 1.2 }, coins: 'trails', coinCount: 16,
+        news: ['NEW: Trucks! Big & slow.', 'NEW: Coin trails + ⭐ Star = speed boost!'] },
+      { lanes: 4, speed: 98,  spawn: 6.50,  gapTime: 1.35, types: { car: 3, truck: 1, bus: 1, bike: 1.2 }, coins: 'trails', coinCount: 16,
         star: true, cones: false, lights: false, rain: false, weave: 0.25, timer: 90,
-        news: ['NEW: Buses! Long boys.', 'NEW: Motorbikes! They weave!', 'Traffic +15% speed, +20% spawns'] },
-      { lanes: 4, speed: 128, spawn: 2.6,  gapTime: 1.1,  types: { car: 3, truck: 1, bus: 1, bike: 1.4 }, coins: 'trails', coinCount: 18,
+        news: ['NEW: Buses! Long boys.', 'NEW: Motorbikes! They weave!'] },
+      { lanes: 4, speed: 113, spawn: 5.20,  gapTime: 1.2,  types: { car: 3, truck: 1, bus: 1, bike: 1.3, cart: 0.6, tire: 0.6 }, coins: 'trails', coinCount: 16,
         star: true, cones: false, lights: false, rain: false, weave: 0.3, timer: 90,
-        news: ['NEW: 4th lane!', 'More bikes!'] },
-      { lanes: 4, speed: 136, spawn: 1.65,  gapTime: 1.05, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.7, tire: 0.7 }, coins: 'trails', coinCount: 18,
-        star: true, cones: true, lights: false, rain: false, weave: 0.3, timer: 60,
-        news: ['NEW: Runaway shopping carts & rolling tires!', 'NEW: Roadworks cones block lanes', 'Timer drops to 60s!'] },
-      { lanes: 4, speed: 144, spawn: 1.6,  gapTime: 1.0,  types: { car: 3, truck: 1, bus: 1, bike: 1.5, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 20,
-        star: true, cones: true, lights: false, rain: false, weave: 0.35, timer: 60,
+        news: ['NEW: Runaway shopping carts & rolling tyres!', 'Traffic +15% speed, +20% spawns'] },
+      { lanes: 4, speed: 122, spawn: 4.50,  gapTime: 1.12, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.8, tire: 0.8 }, coins: 'trails', coinCount: 18,
+        star: true, cones: false, lights: false, rain: false, weave: 0.3, timer: 90,
         news: ['Wackier! Faster!'] },
-      { lanes: 4, speed: 152, spawn: 1.25,  gapTime: 0.9, types: { car: 3, truck: 1, bus: 1, bike: 1.6, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 20,
+      { lanes: 4, speed: 130, spawn: 2.80,  gapTime: 1.05, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 18,
+        star: true, cones: true, lights: false, rain: false, weave: 0.35, timer: 60,
+        news: ['NEW: Roadworks cones block lanes', 'Timer drops to 60s!'] },
+      { lanes: 4, speed: 138, spawn: 2.60,  gapTime: 1.0,  types: { car: 3, truck: 1, bus: 1, bike: 1.5, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 20,
+        star: true, cones: true, lights: false, rain: false, weave: 0.4, timer: 60,
+        news: ['More cones, more chaos!'] },
+      { lanes: 5, speed: 146, spawn: 2.45,  gapTime: 0.92, types: { car: 3, truck: 1, bus: 1, bike: 1.6, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 20,
         star: true, cones: true, lights: true, rain: true, weave: 0.5, timer: 60,
-        news: ['NEW: Traffic lights! Cross on 🚶 WALK', 'NEW: Rain! Slidy steering', 'Bikes change lanes faster'] },
-      { lanes: 5, speed: 160, spawn: 1.2, gapTime: 0.87, types: { car: 3, truck: 1, bus: 1, bike: 1.7, cart: 1, tire: 1 }, coins: 'trails', coinCount: 22,
+        news: ['NEW: 5 lanes!', 'NEW: Traffic lights! Cross on 🚶 WALK', 'Running a red = CRASH', 'NEW: Rain! Slidy steering'] },
+      { lanes: 5, speed: 156, spawn: 2.00,  gapTime: 0.88, types: { car: 3, truck: 1, bus: 1, bike: 1.7, cart: 1, tire: 1 }, coins: 'trails', coinCount: 22,
         star: true, cones: true, lights: true, rain: true, weave: 0.55, timer: 60,
-        news: ['NEW: 5 lanes!'] },
-      { lanes: 5, speed: 168, spawn: 1.12, gapTime: 0.85, types: { car: 3, truck: 1, bus: 1, bike: 1.8, cart: 1, tire: 1 }, coins: 'trails', coinCount: 22,
+        news: ['Bikes change lanes faster'] },
+      { lanes: 6, speed: 166, spawn: 1.75, gapTime: 0.85, types: { car: 3, truck: 1, bus: 1, bike: 1.8, cart: 1, tire: 1 }, coins: 'trails', coinCount: 24,
         star: true, cones: true, lights: true, rain: true, weave: 0.6, timer: 60,
-        news: ['Last training level. Endless mode next!'] },
+        news: ['NEW: 6 lanes!', 'Last training level. Endless mode next!'] },
     ],
 
     // Level 11+ : endless scaling from level 10
-    endless: { speedGrowth: 1.05, spawnGrowth: 1.05, maxSpeed: 320, minSpawn: 0.7, minGapTime: 0.75, timer: 60 },
+    endless: { baseSpeed: 168, baseSpawn: 1.12, baseGapTime: 0.85, speedGrowth: 1.05, spawnGrowth: 1.05, maxSpeed: 320, minSpawn: 0.7, minGapTime: 0.75, timer: 60 },
   };
 
   // Tiny deterministic hash -> [0,1) so endless levels are identical for everyone.
@@ -181,9 +186,10 @@
       const E = CONFIG.endless;
       const k = n - (CONFIG.levels.length - 1);
       L = JSON.parse(JSON.stringify(base));
-      L.speed = Math.min(E.maxSpeed, base.speed * Math.pow(E.speedGrowth, k));
-      L.spawn = Math.max(E.minSpawn, base.spawn / Math.pow(E.spawnGrowth, k));
-      L.gapTime = Math.max(E.minGapTime, base.gapTime - 0.01 * k);
+      // endless scaling keeps its own base so levels 11+ play exactly as before
+      L.speed = Math.min(E.maxSpeed, E.baseSpeed * Math.pow(E.speedGrowth, k));
+      L.spawn = Math.max(E.minSpawn, E.baseSpawn / Math.pow(E.spawnGrowth, k));
+      L.gapTime = Math.max(E.minGapTime, E.baseGapTime - 0.01 * k);
       L.lanes = lvlRand(n, 1) < 0.25 ? 4 : 5;
       L.rain = lvlRand(n, 2) < 0.5;
       L.lights = lvlRand(n, 3) < 0.55;

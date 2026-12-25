@@ -1,4 +1,5 @@
 // App bootstrap: wires network events to game state, effects, audio and UI; runs the frame loop.
+import { recordRun } from './streak.js';
 import { Net } from './network.js';
 import { Game } from './game.js';
 import { Renderer } from './renderer.js';
@@ -135,7 +136,13 @@ class App {
         case 'finish':
           R.burst(e.x, e.y, mine ? 60 : 25, ['#ff3cac', '#ffe14d', '#00e5ff', '#7cff6b', '#b46bff']);
           R.pop(e.x, e.y + 30, (e.first ? 'FIRST! +' : 'FINISH! +') + e.pts, '#7cff6b', mine ? 34 : 22);
-          R.victory(e.pid); if (mine) { A.finish(); R.punch(0.1); } else if (e.first) this.ui.toast(`${name(e.pid)} crossed first! HURRY!`);
+          R.victory(e.pid);
+          if (mine) {
+            A.finish(); R.punch(0.1);
+            // the first finished run of the day counts toward the daily streak
+            const res = recordRun();
+            if (res) { this.streakResult = res; this.ui.toast(`🔥 ${res.current}-day streak!` + (res.rewards.length ? ' 🎁 Prize waiting on the results screen' : ''), 2600); }
+          } else if (e.first) this.ui.toast(`${name(e.pid)} crossed first! HURRY!`);
           break;
         case 'respawn': if (mine) A.boing(); R.squash(e.pid, 0.6, 1.4); break;
         case 'levelend': if (e.cleared) { this.ui.toast('LEVEL CLEAR! 🎉'); } else { this.ui.toast("TIME'S UP! ⏰"); A.sad(); } break;

@@ -615,6 +615,25 @@ const CARS = {
     },
   },
 };
+CARS.disco = {
+  eyes: [6.6, -15.5, 4.8], roof: [0, 16], rear: 25, side: 17,
+  path: (c) => rr(c, -17, -25, 34, 50, 9),
+  wheels: (c) => { for (const y of [-15, 15]) for (const s of [-1, 1]) tyre(c, s * 16.5, y, 7, 12); },
+  detail(c, col) {
+    glass(c, () => { c.beginPath(); c.moveTo(-14, -9); c.lineTo(-12, -20); c.lineTo(12, -20); c.lineTo(14, -9); c.closePath(); });
+    rr(c, -14, -9, 28, 32, 6); fill(c, shade(col, 0.3)); ink(c, 1.8);
+    c.save(); rr(c, -14, -9, 28, 32, 6); c.clip();
+    ['#ff3cac', '#ffb400', '#ffe14d', '#7cff6b', '#00e5ff', '#b46bff'].forEach((k, i) => { c.fillStyle = k; c.fillRect(-14, -3 + i * 2.2, 28, 2.2); });
+    c.restore();
+    // mirror ball
+    c.save(); c.translate(0, 13); softShadow(c, () => ell(c, 0, 0, 6.5, 6.5), 2, 3, 3, 0.4);
+    ell(c, 0, 0, 6.5, 6.5); const g = c.createRadialGradient(-2, -2, 1, 0, 0, 7); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#8a93b5'); fill(c, g);
+    c.save(); ell(c, 0, 0, 6.5, 6.5); c.clip(); c.strokeStyle = 'rgba(60,60,100,.6)'; c.lineWidth = 0.6;
+    for (let k = -6; k <= 6; k += 2.2) { c.beginPath(); c.moveTo(k, -7); c.lineTo(k, 7); c.moveTo(-7, k); c.lineTo(7, k); c.stroke(); } c.restore();
+    ell(c, 0, 0, 6.5, 6.5); ink(c, 1.4); c.restore();
+    for (const s of [-1, 1]) { starShape(c, s * 11, -22.5, 3.4, '#fff6c2', 0.5); rr(c, s * 12 - 3, 22, 6, 3, 1.5); fill(c, '#ff3355'); ink(c, 1); }
+  },
+};
 const carSpec = (id) => CARS[(C.carById(id) || {}).body || id] || CARS.taxi;
 
 function decalFn(id, col) {

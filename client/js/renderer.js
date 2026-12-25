@@ -295,6 +295,10 @@ export class Renderer {
         ctx.strokeStyle = '#bff3ff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, tp.y, r, 0, TAU); ctx.stroke();
         ctx.fillStyle = 'rgba(191,243,255,.25)'; ctx.fill();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - r * 0.35, tp.y - r * 0.35, r * 0.25, 0, TAU); ctx.fill();
+      } else if (style === 'confetti') {
+        const k = ['#ff3cac', '#00e5ff', '#ffe14d', '#7cff6b', '#b46bff'][i % 5];
+        ctx.save(); ctx.translate(tp.x + Math.sin(i * 2.1) * 9, tp.y + age * 14); ctx.rotate(age * 9 + i);
+        ctx.fillStyle = k; ctx.fillRect(-3, -1.6, 6, 3.2); ctx.restore();
       } else if (style === 'stars') {
         if (i % 2) continue;
         sparkle(ctx, tp.x + Math.sin(i * 1.3) * 8, tp.y, 3 + f * 6);

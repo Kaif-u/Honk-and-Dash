@@ -1,5 +1,6 @@
 // DOM screens, settings, HUD, lobby, level card, results, emoji wheel, toasts.
 import { drawPlayerCar, INK } from './sprites.js';
+import * as Streak from './streak.js';
 const C = window.HD_CONFIG;
 const $ = (id) => document.getElementById(id);
 const DEFAULT_PROFILE_KEYS = ['name', 'color', 'car', 'acc', 'horn'];
@@ -12,13 +13,53 @@ export class UI {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches && localStorage.getItem('hd_settings') === null) this.settings.reduced = true;
     this.profile = { name: '', color: Math.floor(Math.random() * 8), car: 'taxi', acc: 'none', horn: 'parp', decal: 'none', trail: 'rainbow', ...JSON.parse(localStorage.getItem('hd_profile') || '{}') };
     this.paused = false; this.wheelOpen = false; this.prevScreen = 'scrTitle'; this.hudTick = 0;
+    // a locked streak prize can't stay selected (e.g. after storage was cleared)
+    const lockedOut = (list, id) => { const it = list.find((x) => x.id === id); return it && it.unlock && !Streak.isUnlocked(it.unlock); };
+    if (lockedOut(C.playerCars, this.profile.car)) this.profile.car = 'taxi';
+    if (lockedOut(C.trails, this.profile.trail)) this.profile.trail = 'rainbow';
     this.bind(); this.applySettings();
+    for (const id of ['bmacTitle', 'bmacRes']) if ($(id)) $(id).href = C.BMAC_URL;
+    this.renderStreakTitle();
   }
 
   // ---------- screens ----------
   show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('hidden', s.id !== id));
     this.current = id;
+    if (id === 'scrTitle') this.renderStreakTitle();
+  }
+
+  // ---------- daily streak ----------
+  pills(st) {
+    const out = [];
+    const pill = (txt, cls = '') => { const s = document.createElement('span'); s.className = 'pill ' + cls; s.textContent = txt; out.push(s); };
+    pill(st.current > 0 ? `🔥 ${st.current}-day streak` : '🔥 No streak yet', 'fire');
+    if (st.freezes) pill(`❄️ ${st.freezes} freeze${st.freezes > 1 ? 's' : ''}`);
+    if (st.wallet) pill(`🪙 ${st.wallet}`);
+    return out;
+  }
+  note(text) { const n = document.createElement('div'); n.className = 'note'; n.textContent = text; return n; }
+  renderStreakTitle() {
+    const el = $('streakTitle'); if (!el) return;
+    const st = Streak.status(); el.innerHTML = '';
+    el.append(...this.pills(st));
+    if (st.broken) el.append(this.note(`Welcome back! Your best streak was ${st.best} day${st.best === 1 ? '' : 's'}. Finish a run to start a new one.`));
+    else if (st.playedToday) el.append(this.note('Today counted ✔ See you tomorrow!'));
+    else if (st.atRisk) el.append(this.note('Finish a run today. A streak freeze will cover the day you missed ❄️'));
+    else if (st.current > 0) el.append(this.note('Finish a run today to keep it going!'));
+    else el.append(this.note('Finish a run on different days to build a streak and unlock prizes.'));
+  }
+  renderStreakResults(res) {
+    const el = $('streakRes'); if (!el) return;
+    const st = Streak.status(); el.innerHTML = '';
+    el.append(...this.pills(st));
+    if (res) {
+      if (res.wasBroken) el.append(this.note(`Welcome back! Your best streak was ${res.prevBest} day${res.prevBest === 1 ? '' : 's'}. Day 1 of a new one starts now.`));
+      if (res.usedFreezes) el.append(this.note(`❄️ A streak freeze covered the day you missed.`));
+      for (const r of res.rewards) { const d = document.createElement('div'); d.className = 'reward'; d.textContent = '🎁 ' + r; el.append(d); }
+      if (res.newFreeze) el.append(this.note('❄️ You earned a streak freeze for playing 7 days!'));
+    } else if (st.playedToday) el.append(this.note('Today already counts toward your streak ✔'));
+    else el.append(this.note('Cross the finish line in a run to count today.'));
   }
   hideScreens() { document.querySelectorAll('.screen').forEach((s) => s.classList.add('hidden')); this.current = null; }
   toast(msg, ms = 2200) {
@@ -119,6 +160,11 @@ export class UI {
         const b = document.createElement('button');
         b.className = this.profile[key] === item.id ? 'sel' : '';
         b.append(...render(item));
+        if (item.unlock && !Streak.isUnlocked(item.unlock)) {
+          b.classList.add('locked'); b.prepend(document.createTextNode('🔒 ')); b.title = item.unlockText;
+          b.onclick = () => { this.app.audio.init(); this.app.audio.pop(); this.toast(`🔒 ${item.name}: ${item.unlockText} to unlock`); };
+          wrap.appendChild(b); continue;
+        }
         b.onclick = () => {
           this.profile[key] = item.id; this.saveProfile(); this.renderCustom(); this.syncProfile(); this.app.audio.init();
           if (sound) sound(item); else this.app.audio.pop();
@@ -137,7 +183,7 @@ export class UI {
     const chip = (emoji) => (x) => [document.createTextNode((emoji[x.id] || '') + ' ' + x.name)];
     pick('decalPick', C.decals, 'decal', chip({ none: '⬜', stripes: '🏁', flames: '🔥', dots: '🔴', bolt: '⚡', checker: '♟️', stars: '⭐' }));
     pick('accPick', C.accessories, 'acc', chip({ none: '🚫', antenna: '📡', spoiler: '🪽', dice: '🎲', flag: '🏳️', crown: '👑', duck: '🦆', propeller: '🚁', cone: '🚧' }));
-    pick('trailPick', C.trails, 'trail', chip({ rainbow: '🌈', fire: '🔥', hearts: '💖', bubbles: '🫧', stars: '✨' }));
+    pick('trailPick', C.trails, 'trail', chip({ rainbow: '🌈', fire: '🔥', hearts: '💖', bubbles: '🫧', stars: '✨', confetti: '🎊' }));
     pick('hornPick', C.hornStyles, 'horn', (h) => [document.createTextNode('📯 ' + h.name)], (h) => { this.app.audio.honk(h.pitch || 1, 0.6); if (this.gar) this.gar.honk = 0.6; });
     const car = C.carById(this.profile.car);
     if ($('garageName')) { $('garageName').textContent = car.name; $('garageBlurb').textContent = car.blurb; }
@@ -346,6 +392,7 @@ export class UI {
       li.textContent = `${p.name} — ${p.score} pts · 🏁${p.finishes} · 🪙${p.coins} · 😎${p.nearMisses} · 💥${p.crashes} · best combo x${p.bestCombo}`;
       ol.appendChild(li);
     }
+    this.renderStreakResults(a.streakResult); a.streakResult = null;
     const canAgain = a.solo || a.isHost();
     $('btnAgain').disabled = !canAgain || a.spectator;
     $('btnAgain').textContent = canAgain ? '🔁 PLAY AGAIN' : 'Waiting for host…';
