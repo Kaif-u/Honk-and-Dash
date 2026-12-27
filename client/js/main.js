@@ -50,6 +50,11 @@ class App {
 
   startSolo() { this.net.join({ ...this.ui.customMsg(), mode: 'solo', name: this.ui.profile.name || 'You' }); }
 
+  dash() {
+    if (!this.inGame || this.spectator || this.ui.paused) return;
+    if (this.game.dash(this.input.axes())) this.net.emit('dash');
+  }
+
   honk() {
     if (!this.inGame || this.spectator) return;
     this.net.emit('horn');
@@ -129,6 +134,32 @@ class App {
           A.honk(horn.pitch, mine ? 1 : 0.6); // each player's chosen horn sound
           break;
         }
+        case 'dash':
+          R.dashFx(e); if (mine) { A.whoosh(); R.punch(-0.05); }
+          break;
+        case 'ghost':
+          R.pop(e.x, e.y - 34, 'GHOSTED! +' + e.pts, '#b46bff', mine ? 26 : 18);
+          R.burst(e.x, e.y, 10, ['#b46bff', '#ffffff', '#00e5ff'], 'spark', 200);
+          if (mine) A.near(3);
+          break;
+        case 'jump':
+          R.padHit(e.id); R.pop(e.x, e.y - 30, 'BOING!', '#7cff6b', mine ? 26 : 18); A.boing();
+          if (mine) R.punch(-0.08);
+          break;
+        case 'land':
+          R.puff(e.x, e.y + 20, 8, 'rgba(255,255,255,.8)', 9); R.squash(e.pid, 1.35, 0.7); if (mine) R.addShake(4);
+          break;
+        case 'box': {
+          const label = { shield: '🛡️ SHIELD!', magnet: '🧲 MAGNET!', tiny: '🤏 TINY MODE!', star: '⭐ BOOST!' }[e.kind];
+          R.burst(e.x, e.y, 26, ['#ff3cac', '#ffe14d', '#00e5ff', '#7cff6b', '#b46bff']);
+          R.pop(e.x, e.y - 26, label, '#ffe14d', mine ? 30 : 20); R.ring(e.x, e.y, '#ffe14d');
+          if (mine) { A.reveal(); R.flash(0.15); } else A.pop();
+          break;
+        }
+        case 'shield':
+          R.burst(e.x, e.y, 24, ['#00e5ff', '#ffffff', '#9ee7ff'], 'spark', 320); R.ring(e.x, e.y, '#00e5ff');
+          R.pop(e.x, e.y - 30, 'SAVED!', '#00e5ff', mine ? 30 : 20); A.shieldPop(); if (mine) { R.addShake(8); R.flash(0.25); }
+          break;
         case 'bump':
           R.squash(e.a, 1.3, 0.75); R.squash(e.b, 1.3, 0.75); R.pop(e.x, e.y - 20, 'BUMP!', '#ff8a3d', 20);
           R.burst(e.x, e.y, 6, ['#fff'], 'spark', 160); A.bump();
@@ -136,7 +167,7 @@ class App {
         case 'finish':
           R.burst(e.x, e.y, mine ? 60 : 25, ['#ff3cac', '#ffe14d', '#00e5ff', '#7cff6b', '#b46bff']);
           R.pop(e.x, e.y + 30, (e.first ? 'FIRST! +' : 'FINISH! +') + e.pts, '#7cff6b', mine ? 34 : 22);
-          R.victory(e.pid);
+          R.victory(e.pid); R.cheer(e.x);
           if (mine) {
             A.finish(); R.punch(0.1);
             // the first finished run of the day counts toward the daily streak
@@ -162,6 +193,15 @@ class App {
     try { this.step(t); } catch (e) { console.error(e); }
   }
 
+  /** Three.js is only downloaded when someone actually plays in 3D. */
+  load3d() {
+    this.r3dLoading = true;
+    import('./renderer3d.js').then(({ Renderer3D }) => {
+      try { this.r3d = new Renderer3D(this, this.renderer); }
+      catch (e) { console.warn('3D unavailable', e); this.ui.settings.view3d = false; this.ui.toast && this.ui.toast('3D not supported here, using 2D'); }
+    }).catch((e) => { console.warn('3D failed to load', e); this.ui.settings.view3d = false; });
+  }
+
   step(t) {
     const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     const blocked = this.ui.paused || !this.inGame || this.spectator;
@@ -175,7 +215,11 @@ class App {
     }
     const players = this.inGame ? this.game.playerViews() : [];
     const traffic = this.inGame ? this.game.trafficViews(dt) : [];
-    this.renderer.render(dt, players, traffic);
+    const want3d = this.inGame && this.ui.settings.view3d && this.game.level;
+    if (want3d && !this.r3d && !this.r3dLoading) this.load3d();
+    const use3d = want3d && this.r3d;
+    if (this.r3d && this.r3d.active !== !!use3d) this.r3d.setActive(!!use3d);
+    if (use3d) this.r3d.render(dt, players, traffic); else this.renderer.render(dt, players, traffic);
     this.ui.hudTick += dt;
     if (this.inGame && this.ui.hudTick > 0.1) { this.ui.hudTick = 0; this.ui.updateHud(snap, players); }
     this.frames++; this.fpsT += dt;

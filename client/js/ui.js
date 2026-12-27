@@ -4,7 +4,7 @@ import * as Streak from './streak.js';
 const C = window.HD_CONFIG;
 const $ = (id) => document.getElementById(id);
 const DEFAULT_PROFILE_KEYS = ['name', 'color', 'car', 'acc', 'horn'];
-const DEFAULTS = { muted: false, music: 0.5, sfx: 0.8, shake: true, reduced: false, colorblind: false, fps: false };
+const DEFAULTS = { muted: false, music: 0.5, sfx: 0.8, shake: true, reduced: false, colorblind: false, fps: false, view3d: true };
 
 export class UI {
   constructor(app) {
@@ -105,13 +105,13 @@ export class UI {
     // Settings
     const s = this.settings;
     $('setMute').checked = s.muted; $('setMusic').value = s.music; $('setSfx').value = s.sfx;
-    $('setShake').checked = s.shake; $('setReduced').checked = s.reduced; $('setCB').checked = s.colorblind; $('setFps').checked = s.fps;
+    $('setShake').checked = s.shake; $('setReduced').checked = s.reduced; $('setCB').checked = s.colorblind; $('setFps').checked = s.fps; $('set3d').checked = s.view3d;
     const upd = () => {
       Object.assign(s, { muted: $('setMute').checked, music: +$('setMusic').value, sfx: +$('setSfx').value, shake: $('setShake').checked,
-        reduced: $('setReduced').checked, colorblind: $('setCB').checked, fps: $('setFps').checked });
+        reduced: $('setReduced').checked, colorblind: $('setCB').checked, fps: $('setFps').checked, view3d: $('set3d').checked });
       this.applySettings();
     };
-    ['setMute', 'setMusic', 'setSfx', 'setShake', 'setReduced', 'setCB', 'setFps'].forEach((id) => { $(id).oninput = upd; $(id).onchange = upd; });
+    ['setMute', 'setMusic', 'setSfx', 'setShake', 'setReduced', 'setCB', 'setFps', 'set3d'].forEach((id) => { $(id).oninput = upd; $(id).onchange = upd; });
 
     // HUD + pause
     $('btnMute').onclick = () => this.toggleMute();

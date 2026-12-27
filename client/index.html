@@ -36,6 +36,7 @@
     <button id="tDown" class="tbtn down">▼</button>
     <button id="tHorn" class="tbtn horn">📯<small>HONK</small></button>
     <button id="tEmoji" class="tbtn emo">😀</button>
+    <button id="tDash" class="tbtn dash">💨<small>DASH</small></button>
   </div>
 
   <div id="emojiWheel" class="hidden"></div>
@@ -54,7 +55,7 @@
       </div>
       <div id="streakTitle" class="streak"></div>
       <a class="bmac" id="bmacTitle" target="_blank" rel="noopener">☕ Buy me a coffee<small>Enjoying the chaos? Fuel the developer with a coffee!</small></a>
-      <p class="foot">Arrows/WASD · Space honk · R emoji · Esc pause</p>
+      <p class="foot">Arrows/WASD · Space honk · Shift/X dash · R emoji · Esc pause</p>
     </section>
 
     <section id="scrMulti" class="screen hidden">
@@ -125,11 +126,13 @@
         <p>😎 Brush past traffic = <b>SWEET!</b> combo points. Crash = combo lost, <b>-20</b>.</p>
         <p>🏁 First across the line: <b>+100</b> + time bonus. Others get 3 seconds to follow!</p>
         <p>📯 HONK stuns nearby traffic for half a second.</p>
+        <p>💨 <b>DASH</b> (Shift / X / 💨): a quick burst — you're see-through for a split second. Skim a car = <b>GHOSTED!</b></p>
+        <p>🟢 Jump pads (level 2+) launch you <b>over</b> a lane. ❓ Mystery boxes (level 3+): shield, magnet, tiny car or star!</p>
         <p>🚦 On light levels, cross on <b>WALK</b>. Cones = roadworks!</p>
         <hr />
         <p><b>Keyboard:</b> Arrows / WASD move · Space honk · R emoji · Esc pause · M mute</p>
         <p><b>Touch:</b> hold left/right half to steer · swipe up / ▲ to go · 📯 to honk</p>
-        <p><b>Gamepad:</b> stick/d-pad · A honk · X emoji · Start pause</p>
+        <p><b>Gamepad:</b> stick/d-pad · A honk · B dash · X emoji · Start pause</p>
       </div>
       <div class="menu"><button class="back">← BACK</button></div>
     </section>
@@ -141,6 +144,7 @@
         <label>🎵 Music <input type="range" id="setMusic" min="0" max="1" step="0.05" /></label>
         <label>🔔 Sound FX <input type="range" id="setSfx" min="0" max="1" step="0.05" /></label>
         <label class="tog"><input type="checkbox" id="setShake" /> Screen shake</label>
+        <label class="tog"><input type="checkbox" id="set3d" /> 3D world (press C in game to switch camera)</label>
         <label class="tog"><input type="checkbox" id="setReduced" /> Reduced motion</label>
         <label class="tog"><input type="checkbox" id="setCB" /> Colorblind mode (car shapes + symbols)</label>
         <label class="tog"><input type="checkbox" id="setFps" /> Show FPS</label>
@@ -196,6 +200,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/shared/config.js"></script>
   <script src="/shared/sim.js"></script>
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

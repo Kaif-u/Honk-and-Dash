@@ -26,7 +26,7 @@
       accel: 1500,          // px/s^2 while a direction is held
       friction: 7,          // velocity decay per second (higher = snappier stop)
       maxSpeed: 230,
-      hitboxScale: 0.78,    // forgiving hitbox (fraction of drawn size)
+      hitboxScale: 0.82,    // hitbox = the car's solid body (bumpers and wheels stick out a little)
       respawnMs: 1500,
       invulnMs: 1200,       // blink time after respawn
       bumpRadius: 22,       // player-vs-player shove circle
@@ -37,13 +37,18 @@
     rainGrip: { accel: 0.7, friction: 0.45 },   // multipliers in the rain (slidier)
 
     scoring: {
-      coin: 10, star: 50,
+      coin: 10, star: 50, box: 25, ghost: 15, pad: 5,
       nearMiss: 5,          // x current combo
       comboMax: 10,
       finishFirst: 100, finishLate: 50, timeBonusPerSec: 1,
       crashPenalty: 20,     // score never drops below 0
     },
-    nearMiss: { distance: 16 },                    // px around the hitbox that counts as "close"
+    nearMiss: { distance: 16 },
+    // ---- moves & pickups ----
+    dash: { speed: 560, ms: 200, phaseMs: 280, cooldownMs: 2400 },     // Shift / X: quick burst, you ghost through traffic briefly
+    pads: { fromLevel: 2, airMs: 700, launch: 380, radius: 24, cooldownMs: 1500 }, // jump pads: hop over a lane
+    boxes: { fromLevel: 3 },                                            // ? mystery boxes
+    powerups: { shieldMs: 9000, magnetMs: 7000, magnetRadius: 150, tinyMs: 6000, tinyScale: 0.6 },                    // px around the hitbox that counts as "close"
     horn: { radius: 150, stunMs: 500, cooldownMs: 3000 },
 
     timing: { countdownMs: 3000, levelEndMs: 2800, hurryMs: 3000 },

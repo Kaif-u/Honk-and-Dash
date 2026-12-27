@@ -90,6 +90,7 @@ label.inline input { width: 70px; }
 .tbtn.down { bottom: calc(22px + env(safe-area-inset-bottom)); right: 30px; width: 60px; height: 60px; font-size: 22px; }
 .tbtn.horn { bottom: calc(22px + env(safe-area-inset-bottom)); left: 18px; width: 90px; height: 90px; background: #ff3cac55; display: flex; flex-direction: column; justify-content: center; }
 .tbtn.emo { bottom: calc(126px + env(safe-area-inset-bottom)); left: 30px; width: 58px; height: 58px; font-size: 24px; }
+.tbtn.dash { bottom: calc(22px + env(safe-area-inset-bottom)); left: 122px; width: 72px; height: 72px; background: #00e5ff44; display: flex; flex-direction: column; justify-content: center; font-size: 24px; }
 
 #emojiWheel { position: fixed; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%); border-radius: 50%; background: #0009; border: 3px solid #fff4; z-index: 20; }
 #emojiWheel button { position: absolute; width: 56px; height: 56px; border-radius: 50%; font-size: 28px; padding: 0; background: #3a2d73; }
@@ -184,3 +185,17 @@ button:active { transform: translateY(3px) scale(.97); box-shadow: 0 2px 0 #0007
 .cars button.sel canvas, .chips button.sel { animation: jiggle .4s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .screen *, #scrTitle .logo { animation: none !important; } }
 body.reduced .screen * { animation: none !important; }
+
+canvas#game3d { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; }
+canvas#game.overlay3d { background: transparent; }
+
+/* ---------- unified arcade HUD (one panel style for play, pause and results) ---------- */
+:root { --panel: rgba(27, 16, 51, .8); --panel-edge: rgba(255, 255, 255, .16); --panel-drop: 0 4px 0 rgba(10, 4, 24, .45); }
+.pill, #scoreboard { background: var(--panel); border: 2px solid var(--panel-edge); box-shadow: var(--panel-drop); letter-spacing: .5px; }
+.pill { padding: 6px 13px; line-height: 1.1; }
+.pill .lbl { letter-spacing: 1px; text-transform: uppercase; }
+.hud-right button { background: var(--panel); border-color: var(--panel-edge); box-shadow: var(--panel-drop); }
+#scoreboard { border-radius: 14px; }
+/* 3D mode: HUD lifts off the world with a soft shadow (colour grading lives in the materials, not a CSS filter) */
+body.mode3d #hud { text-shadow: 0 2px 0 rgba(10, 4, 24, .55); }
+@media (prefers-reduced-motion: reduce) { .pill.combo.pop { animation: none; } }
