@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const C = require('../shared/config.js');
 const S = require('../shared/sim.js');
-const { Traffic, makeRng, hashSeed, generateCoins } = require('./traffic');
+const { Traffic, makeRng, hashSeed, generateCoins, generatePads } = require('./traffic');
 const Phys = require('./physics');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion
@@ -54,6 +54,7 @@ class Room {
       name: cleanName(name), colorIdx: ci, slot, socketId: socket.id, connected: true, ready: this.solo, discAt: 0,
       ...custom(cust),
       x: 0, y: 0, vx: 0, vy: 0, input: { dx: 0, dy: 0 }, crashT: 0, invulnT: 0, boostT: 0, hornCd: 0, bumpCd: 0,
+      dashT: 0, dashCd: 0, phaseT: 0, airT: 0, shieldT: 0, magnetT: 0, tinyT: 0, padCd: 0,
       score: 0, combo: 0, bestCombo: 0, crashes: 0, coins: 0, nearMisses: 0, finishes: 0, finished: false,
       nearSet: new Set(), awarded: new Set(),
     };
@@ -103,6 +104,7 @@ class Room {
   placeAtStart(p) {
     p.x = S.startX(p.slot); p.y = S.startY(this.lvl ? this.lvl.lanes : 2);
     p.vx = p.vy = 0; p.crashT = 0; p.finished = false;
+    p.dashT = 0; p.phaseT = 0; p.airT = 0; p.padCd = 0;
     p.nearSet = new Set();
   }
 
@@ -113,9 +115,11 @@ class Room {
     this.traffic = new Traffic(this.lvl, seed);
     this.traffic.warmup(C.server.warmupSeconds);
     this.coins = generateCoins(this.lvl, makeRng(seed ^ 0xabcdef));
+    this.pads = generatePads(this.lvl, makeRng(seed ^ 0x5eed));
     for (const p of this.players.values()) {
       this.placeAtStart(p);
       p.combo = 0; p.boostT = 0; p.invulnT = 0; p.awarded = new Set();
+      p.dashCd = 0; p.shieldT = 0; p.magnetT = 0; p.tinyT = 0;
     }
     this.phase = 'countdown';
     this.phaseT = C.timing.countdownMs / 1000;
@@ -126,7 +130,7 @@ class Room {
   }
 
   levelMsg() {
-    return { n: this.level, lvl: this.lvl, coins: this.coins.map(({ id, x, y, star }) => ({ id, x, y, star })) };
+    return { n: this.level, lvl: this.lvl, coins: this.coins.map(({ id, x, y, star, box }) => ({ id, x, y, star, box })), pads: this.pads || [] };
   }
 
   endLevel(reason) {
@@ -167,6 +171,13 @@ class Room {
     this.events.push({ k: 'honk', pid: p.id, x: r1(p.x), y: r1(p.y) });
   }
 
+  dash(p) {
+    if (this.phase !== 'playing' || p.dashCd > 0 || p.crashT > 0 || p.finished || !p.connected) return;
+    S.applyDash(p, p.input);
+    p.dashCd = C.dash.cooldownMs / 1000; p.phaseT = C.dash.phaseMs / 1000;
+    this.events.push({ k: 'dash', pid: p.id, x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy) });
+  }
+
   addScore(p, n) { p.score = Math.max(0, p.score + n); }
 
   // ---------- simulation ----------
@@ -202,6 +213,8 @@ class Room {
       p.bumpCd = Math.max(0, p.bumpCd - DT);
       p.boostT = Math.max(0, p.boostT - DT);
       p.invulnT = Math.max(0, p.invulnT - DT);
+      p.dashCd = Math.max(0, p.dashCd - DT); p.phaseT = Math.max(0, p.phaseT - DT); p.padCd = Math.max(0, p.padCd - DT);
+      p.shieldT = Math.max(0, p.shieldT - DT); p.magnetT = Math.max(0, p.magnetT - DT); p.tinyT = Math.max(0, p.tinyT - DT);
       if (!p.connected || p.finished) continue;
       if (p.crashT > 0) {
         p.crashT -= DT;
@@ -212,7 +225,9 @@ class Room {
         }
         continue;
       }
+      const wasAir = p.airT > 0;
       S.stepPlayer(p, p.input, DT, lvl.lanes, lvl.rain, C.carById(p.car));
+      if (wasAir && p.airT <= 0) this.events.push({ k: 'land', pid: p.id, x: r1(p.x), y: r1(p.y) });
       active.push(p);
     }
 
@@ -221,11 +236,30 @@ class Room {
     }
 
     for (const p of active) {
-      // Coins & star
+      // Jump pads
+      if (p.airT <= 0 && p.padCd <= 0) for (const pad of this.pads || []) {
+        if (Math.hypot(pad.x - p.x, pad.y - p.y) > C.pads.radius) continue;
+        p.airT = C.pads.airMs / 1000; p.padCd = C.pads.cooldownMs / 1000;
+        p.vy = -C.pads.launch; p.vx *= 0.5;
+        this.addScore(p, Sc.pad);
+        this.events.push({ k: 'jump', pid: p.id, id: pad.id, x: pad.x, y: pad.y });
+        break;
+      }
+
+      // Coins, star and mystery boxes (a magnet pulls coins in from further away)
       for (const c of this.coins) {
-        if (!c.alive || Math.hypot(c.x - p.x, c.y - p.y) > (c.star ? 32 : 26)) continue;
+        const reach = c.star || c.box ? 32 : p.magnetT > 0 ? C.powerups.magnetRadius : 26;
+        if (!c.alive || Math.hypot(c.x - p.x, c.y - p.y) > reach) continue;
         c.alive = false;
-        if (c.star) {
+        if (c.box) {
+          const kinds = ['shield', 'magnet', 'tiny', 'star'], kind = kinds[(Math.random() * kinds.length) | 0], PU = C.powerups;
+          if (kind === 'shield') p.shieldT = PU.shieldMs / 1000;
+          else if (kind === 'magnet') p.magnetT = PU.magnetMs / 1000;
+          else if (kind === 'tiny') p.tinyT = PU.tinyMs / 1000;
+          else p.boostT = C.player.boostMs / 1000;
+          this.addScore(p, Sc.box);
+          this.events.push({ k: 'box', pid: p.id, id: c.id, x: c.x, y: c.y, kind, pts: Sc.box });
+        } else if (c.star) {
           this.addScore(p, Sc.star); p.boostT = C.player.boostMs / 1000;
           this.events.push({ k: 'star', pid: p.id, id: c.id, x: c.x, y: c.y, pts: Sc.star });
         } else {
@@ -234,8 +268,18 @@ class Room {
         }
       }
 
-      if (p.invulnT <= 0) {
+      if (p.invulnT <= 0 && p.airT <= 0) {
         const res = Phys.checkTraffic(p, this.traffic);
+        if (res.crash && p.phaseT > 0) { // dashed straight through it: bonus!
+          const key = 'g' + (res.crash.x | 0) + (res.crash.kind === 'cone' ? 'c' : res.crash.type);
+          if (!p.awarded.has(key)) { p.awarded.add(key); this.addScore(p, Sc.ghost); this.events.push({ k: 'ghost', pid: p.id, x: r1(p.x), y: r1(p.y), pts: Sc.ghost }); }
+          res.crash = null;
+        }
+        if (res.crash && p.shieldT > 0) { // the shield pops instead of you
+          p.shieldT = 0; p.invulnT = 1; p.vy = Math.abs(p.vy) * 0.6 + 120; p.combo = 0;
+          this.events.push({ k: 'shield', pid: p.id, x: r1(p.x), y: r1(p.y) });
+          res.crash = null;
+        }
         if (res.crash) {
           p.crashT = C.player.respawnMs / 1000; p.crashes++; p.combo = 0;
           p.nearSet = new Set(); p.boostT = 0;
@@ -281,6 +325,7 @@ class Room {
         id: p.id, x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), s: p.score, c: p.combo,
         cr: p.crashT > 0 ? 1 : 0, iv: p.invulnT > 0 ? 1 : 0, b: p.boostT > 0 ? 1 : 0, f: p.finished ? 1 : 0,
         on: p.connected ? 1 : 0, hc: r1(p.hornCd),
+        dc: r1(p.dashCd), ds: p.phaseT > 0 ? 1 : 0, a: r1(p.airT), sh: p.shieldT > 0 ? 1 : 0, mg: p.magnetT > 0 ? 1 : 0, ti: p.tinyT > 0 ? 1 : 0,
       })),
       v: t ? t.vehicles.map((v) => [v.id, v.ti, r1(v.x), r1(v.y), r1(v.vx), v.stun > 0 ? 1 : 0, v.signal > 0 ? (v.sigLane > v.lane ? 1 : -1) : 0]) : [],
       cn: t ? t.cones.map((c) => [r1(c.x), r1(c.y)]) : [],
@@ -298,7 +343,7 @@ class RoomManager {
     this.io = io;
     this.rooms = new Map();
     this.sockets = new Map(); // socket.id -> {room, pid | null(spectator)}
-    setInterval(() => this.tickAll(), 1000 / C.server.tickRate);
+    this.timer = null; // the loop only runs while a room exists, so an idle server can sleep
   }
 
   newCode() {
@@ -313,6 +358,7 @@ class RoomManager {
   createRoom(opts) {
     const room = new Room(this, this.newCode(), opts);
     this.rooms.set(room.code, room);
+    if (!this.timer) this.timer = setInterval(() => this.tickAll(), 1000 / C.server.tickRate);
     return room;
   }
 
@@ -326,6 +372,7 @@ class RoomManager {
         else if (now - room.emptySince > 5000) this.rooms.delete(room.code);
       } else room.emptySince = 0;
     }
+    if (!this.rooms.size) { clearInterval(this.timer); this.timer = null; }
   }
 
   ctx(socket) {
@@ -435,6 +482,7 @@ class RoomManager {
       p.input.dy = Math.max(-1, Math.min(1, +m.dy || 0));
     });
 
+    socket.on('dash', () => { const { room, p } = this.ctx(socket); if (p) room.dash(p); });
     socket.on('horn', () => { const { room, p } = this.ctx(socket); if (p && room.phase !== 'lobby') room.horn(p); });
 
     socket.on('emoji', (i) => {

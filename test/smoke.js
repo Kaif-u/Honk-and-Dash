@@ -10,7 +10,10 @@ const assert = require('assert');
 const C = require('../shared/config.js');
 const { Traffic } = require('../server/traffic');
 const Phys = require('../server/physics');
-const { io } = require('socket.io-client');
+// TEST_URL=http://localhost:8787 runs the multiplayer checks against `wrangler dev` instead.
+const URL_ = process.env.TEST_URL;
+if (URL_) require('../cloudflare/socket.js');
+const io = URL_ ? globalThis.io : require('socket.io-client').io;
 
 const ok = (m) => console.log('  ✔ ' + m);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -85,7 +88,7 @@ function comboLogic() {
 }
 
 function client(name) {
-  const s = io('http://localhost:' + process.env.PORT, { transports: ['websocket'], forceNew: true });
+  const s = io(URL_ || 'http://localhost:' + process.env.PORT, { transports: ['websocket'], forceNew: true });
   s.snaps = []; s.events = [];
   s.on('snap', (m) => { s.last = m; s.snaps.push(m); if (s.snaps.length > 50) s.snaps.shift(); });
   s.on('ev', (m) => s.events.push(...m.ev));
@@ -103,7 +106,7 @@ async function until(fn, ms = 5000, what = 'condition') {
 
 async function multiplayer() {
   console.log('\n[2] Multiplayer room sync (server on :' + process.env.PORT + ')');
-  require('../server/server.js');
+  if (!URL_) require('../server/server.js');
   await sleep(300);
   const a = client('Alice'), b = client('Bob');
   a.emit('hello', { mode: 'create', name: 'Alice', color: 0 });
@@ -150,6 +153,16 @@ async function multiplayer() {
   a.emit('horn');
   await until(() => b.events.some((e) => e.k === 'honk'), 2000, 'honk');
   ok('honk heard by other player');
+
+  // Dash: event goes out, then cooldown blocks a second one
+  await sleep(300);
+  const nd = () => a.events.filter((e) => e.k === 'dash').length;
+  a.emit('dash'); await until(() => nd() === 1, 2000, 'dash');
+  a.emit('dash'); await sleep(300);
+  assert.strictEqual(nd(), 1, 'dash cooldown');
+  assert(a.last.p.find((p) => p.id === aId).dc > 0, 'cooldown in snapshot');
+  assert(a.level.pads.length >= 2 && a.level.coins.some((c) => c.box), 'level 3 has pads and a box');
+  ok('dash fires once then cools down; level 3 has jump pads and a mystery box');
 
   // Disconnect / reconnect
   console.log('\n[4] Disconnect & reconnect');

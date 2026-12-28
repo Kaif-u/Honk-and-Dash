@@ -78,6 +78,15 @@ export class AudioFX {
   fanfare() { if (!this.ok()) return; [392, 523, 659, 784, 659, 784].forEach((f, i) => this.tone(f, 0.16, { vol: 0.14, delay: i * 0.09 })); }
   finish() { if (!this.ok()) return; [523, 784, 1047, 1568].forEach((f, i) => this.tone(f, 0.25, { vol: 0.15, delay: i * 0.1, type: 'triangle' })); }
   sad() { if (!this.ok()) return; [392, 370, 349, 330].forEach((f, i) => this.tone(f, 0.3, { vol: 0.14, delay: i * 0.22, type: 'triangle' })); }
+  whoosh() { if (!this.ok()) return; this.noise(0.22, { vol: 0.28, freq: 2400, type: 'bandpass' }); this.tone(320, 0.18, { type: 'sine', vol: 0.12, slide: 900 }); }
+  reveal() { if (!this.ok()) return; [392, 523, 659, 880].forEach((f, i) => this.tone(f, 0.12, { vol: 0.12, delay: i * 0.05, type: 'square' })); }
+  shieldPop() { if (!this.ok()) return; this.tone(900, 0.25, { type: 'sine', vol: 0.25, slide: 200 }); this.noise(0.1, { vol: 0.2, freq: 3000, type: 'highpass' }); }
+  /** Music position in beats (for things that dance), or null when the music is off. */
+  beat() {
+    if (!this.ctx || !this.musicOn) return null;
+    const stepDur = 60 / Math.min(156, 108 + this.level * 3) / 4;
+    return (this.step - (this.nextT - this.ctx.currentTime) / stepDur) / 4;
+  }
   pop() { if (!this.ok()) return; this.tone(700, 0.06, { type: 'sine', vol: 0.15, slide: 1200 }); }
 
   // ---------- Music: a 2-bar funky loop; tempo rises with level ----------

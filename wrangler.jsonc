@@ -1,0 +1,12 @@
+// Cloudflare settings. The name must match the project name in the Cloudflare dashboard.
+{
+  "name": "honk-and-dash",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "node cloudflare/build.js" },
+  "assets": { "directory": "./dist" },
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "GameServer" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameServer"] }],
+  "observability": { "enabled": true }
+}

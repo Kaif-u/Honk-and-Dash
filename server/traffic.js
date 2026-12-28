@@ -249,7 +249,23 @@ function generateCoins(lvl, rng) {
     coins.length = lvl.coinCount;
   }
   if (lvl.star) coins.push({ x: 200 + rng() * (W - 400), y: S.laneY(Math.floor(lvl.lanes / 2)), star: true });
-  return coins.map((c, i) => ({ id: i, x: Math.round(c.x), y: Math.round(c.y), star: c.star, alive: true }));
+  // ? mystery boxes from level 3 (two from level 6)
+  if (!(lvl.n < C.boxes.fromLevel)) {
+    const nb = lvl.n >= 6 || lvl.n === undefined ? 2 : 1;
+    for (let i = 0; i < nb; i++) coins.push({ x: 150 + rng() * (W - 300), y: S.laneY(Math.floor(rng() * lvl.lanes)), star: false, box: true });
+  }
+  return coins.map((c, i) => ({ id: i, x: Math.round(c.x), y: Math.round(c.y), star: c.star, box: !!c.box, alive: true }));
 }
 
-module.exports = { Traffic, makeRng, hashSeed, generateCoins, TYPES };
+/** Jump pads (seeded): sit in lane centres, spread across the road. */
+function generatePads(lvl, rng) {
+  if (lvl.n < C.pads.fromLevel && lvl.n !== undefined) return [];
+  const W = C.world.width, count = lvl.lanes >= 5 ? 3 : 2, pads = [];
+  for (let i = 0; i < count; i++) {
+    const lane = 1 + Math.floor(rng() * (lvl.lanes - 1)); // never the first lane you enter
+    pads.push({ id: i, x: Math.round(120 + (i + rng() * 0.6 + 0.2) * (W - 240) / count), y: Math.round(S.laneY(lane)) });
+  }
+  return pads;
+}
+
+module.exports = { Traffic, makeRng, hashSeed, generateCoins, generatePads, TYPES };

@@ -5,7 +5,8 @@ const C = require('../shared/config.js');
 const P = C.player;
 
 function playerBox(p) {
-  const w = P.w * P.hitboxScale, h = P.h * P.hitboxScale;
+  const k = p.tinyT > 0 ? C.powerups.tinyScale : 1; // tiny power-up shrinks the hitbox too
+  const w = P.w * P.hitboxScale * k, h = P.h * P.hitboxScale * k;
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
 }
 function vehicleBox(v) {

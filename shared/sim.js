@@ -32,7 +32,10 @@
     const cm = car || { accelMul: 1, speedMul: 1, frictionMul: 1 };
     const ga = (rain ? C.rainGrip.accel : 1) * cm.accelMul;
     const gf = (rain ? C.rainGrip.friction : 1) * cm.frictionMul;
-    const max = P.maxSpeed * cm.speedMul * (p.boostT > 0 ? P.boostMult : 1);
+    let max = P.maxSpeed * cm.speedMul * (p.boostT > 0 ? P.boostMult : 1);
+    // dash and jump-pad hops may exceed the normal top speed while they last
+    if (p.dashT > 0) { p.dashT = Math.max(0, p.dashT - dt); max = Math.max(max, C.dash.speed); }
+    if (p.airT > 0) { p.airT = Math.max(0, p.airT - dt); max = Math.max(max, C.pads.launch); }
     let dx = Math.max(-1, Math.min(1, +inp.dx || 0));
     let dy = Math.max(-1, Math.min(1, +inp.dy || 0));
     const len = Math.hypot(dx, dy);
@@ -53,5 +56,13 @@
     if (p.y > maxY) { p.y = maxY; p.vy = 0; }
   }
 
-  return { roadTop, roadBottom, worldHeight, laneY, laneDir, startY, startX, stepPlayer };
+  /** Dash: a burst in the held direction (straight ahead if none). */
+  function applyDash(p, inp) {
+    let dx = +inp.dx || 0, dy = +inp.dy || 0;
+    if (!dx && !dy) dy = -1;
+    const l = Math.hypot(dx, dy); dx /= l; dy /= l;
+    p.vx = dx * C.dash.speed; p.vy = dy * C.dash.speed; p.dashT = C.dash.ms / 1000;
+  }
+
+  return { applyDash, roadTop, roadBottom, worldHeight, laneY, laneDir, startY, startX, stepPlayer };
 });

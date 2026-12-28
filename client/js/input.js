@@ -26,6 +26,7 @@ export class Input {
       if (e.repeat) return;
       const a = this.app;
       if (e.code === 'Space') { e.preventDefault(); a.honk(); }
+      else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX') { e.preventDefault(); a.dash(); }
       else if (e.code === 'Escape' || e.code === 'KeyP') a.ui.togglePause();
       else if (e.code === 'KeyR') a.ui.toggleWheel();
       else if (e.code === 'KeyM') a.ui.toggleMute();
@@ -75,6 +76,7 @@ export class Input {
     };
     hold('tUp', 'u'); hold('tDown', 'd');
     document.getElementById('tHorn').addEventListener('pointerdown', (e) => { e.preventDefault(); this.app.honk(); });
+    document.getElementById('tDash').addEventListener('pointerdown', (e) => { e.preventDefault(); this.app.dash(); });
     document.getElementById('tEmoji').addEventListener('pointerdown', (e) => { e.preventDefault(); this.app.ui.toggleWheel(); });
   }
 
@@ -88,6 +90,7 @@ export class Input {
     this.pad.dy = dz(gp.axes[1] || 0) || (b(13) ? 1 : 0) - (b(12) ? 1 : 0);
     const edge = (i) => b(i) && !this.pad.prev[i];
     if (edge(0)) this.app.honk();
+    if (edge(1)) this.app.dash();
     if (edge(2)) this.app.ui.sendEmoji(Math.floor(Math.random() * 8));
     if (edge(9)) this.app.ui.togglePause();
     this.pad.prev = gp.buttons.map((x) => x.pressed);

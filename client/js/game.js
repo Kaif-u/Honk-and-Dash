@@ -17,7 +17,7 @@ export class Game {
   }
 
   onLevel(m) {
-    this.level = m; this.coins = m.coins; this.coinAlive = '1'.repeat(m.coins.length);
+    this.level = m; this.coins = m.coins; this.pads = m.pads || []; this.padHit = {}; this.coinAlive = '1'.repeat(m.coins.length);
     this.pred = null; this.hist = []; this.vehicles.clear(); this.snaps = [];
   }
 
@@ -51,12 +51,25 @@ export class Game {
     let h = null;
     for (const e of this.hist) if (!h || Math.abs(e.t - target) < Math.abs(h.t - target)) h = e;
     if (!h) return;
+    // jump pads are decided by the server: copy the hop into the prediction
+    if (me.a > (this.pred.airT || 0) + 0.12) { this.pred.airT = me.a; if (me.a > C.pads.airMs / 1000 * 0.6) this.pred.vy = -C.pads.launch; }
     const ex = me.x - h.x, ey = me.y - h.y, err = Math.hypot(ex, ey);
     const k = err > 70 ? 1 : err > 4 ? 0.15 : 0;
     if (!k) return;
     this.pred.x += ex * k; this.pred.y += ey * k;
     for (const e of this.hist) { e.x += ex * k; e.y += ey * k; }
     if (err > 70) { this.pred.vx = me.vx; this.pred.vy = me.vy; }
+  }
+
+  /** Predict a dash locally so it feels instant; the server confirms it. */
+  dash(inp) {
+    const me = this.me();
+    if (!this.pred || !me || !this.latest || this.latest.ph !== 'playing' || me.cr || me.f) return false;
+    const now = performance.now();
+    if (me.dc > 0.05 || now < (this.dashLock || 0)) return false;
+    this.dashLock = now + C.dash.cooldownMs - 150;
+    S.applyDash(this.pred, inp);
+    return true;
   }
 
   /** Advance local prediction. Called every frame. */
