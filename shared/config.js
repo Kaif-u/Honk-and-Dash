@@ -23,30 +23,33 @@
 
     player: {
       w: 34, h: 50,
-      accel: 1500,          // px/s^2 while a direction is held
-      friction: 7,          // velocity decay per second (higher = snappier stop)
-      maxSpeed: 230,
-      hitboxScale: 0.82,    // hitbox = the car's solid body (bumpers and wheels stick out a little)
+      maxSpeed: 290,        // px/s, the same for every car
+      grip: 12,             // how fast the car reaches the speed you ask for (per second): 12 = 90% in 0.19 s
+      hitboxScale: 0.76,    // a little smaller than the drawn body, so a near miss really is a miss
       respawnMs: 1500,
       invulnMs: 1200,       // blink time after respawn
       bumpRadius: 22,       // player-vs-player shove circle
-      bumpImpulse: 280,
+      bumpImpulse: 420,
       boostMult: 1.45,      // star boost max-speed multiplier
       boostMs: 3500,
     },
-    rainGrip: { accel: 0.7, friction: 0.45 },   // multipliers in the rain (slidier)
+    rainGrip: 0.5,          // grip multiplier in the rain (slidier, same top speed)
+    trafficBox: { w: 0.88, h: 0.8 }, // traffic hitbox as a share of the vehicle's size (rounded corners don't count)
+    // Actions pressed slightly too early still fire: kept for this long, on both the client and the server.
+    input: { bufferMs: 150, tapMs: 90 },
 
     scoring: {
       coin: 10, star: 50, box: 25, ghost: 15, pad: 5,
       nearMiss: 5,          // x current combo
       comboMax: 10,
+      island: 10,           // first time you reach the safe island in a level
       finishFirst: 100, finishLate: 50, timeBonusPerSec: 1,
       crashPenalty: 20,     // score never drops below 0
     },
     nearMiss: { distance: 16 },
     // ---- moves & pickups ----
-    dash: { speed: 560, ms: 200, phaseMs: 280, cooldownMs: 2400 },     // Shift / X: quick burst, you ghost through traffic briefly
-    pads: { fromLevel: 2, airMs: 700, launch: 380, radius: 24, cooldownMs: 1500 }, // jump pads: hop over a lane
+    dash: { speed: 640, ms: 190, phaseMs: 280, cooldownMs: 2400 },     // Shift / X: ~1.7 lanes in a blink, you ghost through traffic briefly
+    pads: { fromLevel: 2, airMs: 700, launch: 330, airGrip: 3, steer: 0.4, radius: 24, cooldownMs: 1500 }, // jump pads: hop over a lane
     boxes: { fromLevel: 3 },                                            // ? mystery boxes
     powerups: { shieldMs: 9000, magnetMs: 7000, magnetRadius: 150, tinyMs: 6000, tinyScale: 0.6 },                    // px around the hitbox that counts as "close"
     horn: { radius: 150, stunMs: 500, cooldownMs: 3000 },
@@ -72,97 +75,105 @@
     themes: ['city', 'desert', 'snow', 'neon', 'beach'],
     themeEvery: 5,
 
-    colors: ['#ff3cac', '#00e5ff', '#ffe14d', '#7cff6b', '#ff8a3d', '#b46bff', '#ffffff', '#ff5252'],
+    colors: ['#ff3cac', '#00e5ff', '#ffe14d', '#7cff6b', '#ff8a3d', '#b46bff', '#ffffff', '#ff5252', '#19d3a2', '#3f6bff', '#ffb199', '#3a2f63'],
+    colorPrices: [0, 0, 0, 0, 50, 50, 50, 50, 120, 120, 120, 120],
     shapes: ['●', '▲', '■', '◆', '★', '✚', '♥', '⬟'],   // colorblind-mode roof symbols
     emojis: ['😂', '😱', '😎', '🤬', '👏', '🐔', '💩', '❤️'],
 
-    // ---- Player cars: pick one in the lobby. Stats are small, fair nudges; hitboxes stay identical
-    // so no car is unfairly bigger in traffic. body = which drawing to use (see client/js/cars.js).
+    // ---- Coins ----
+    // Earned in every run, kept on this device, spent in the garage. LOOKS AND SOUNDS ONLY: nothing with a
+    // price may ever change speed, grip, hitbox or score, so multiplayer stays fair.
+    wallet: { perCoin: 1, perFinish: 10, perNearMiss: 1, welcome: 100 },
+
+    // ---- Player cars: every car drives exactly the same. body = which drawing to use.
+    // price = coins in the garage. unlock = also free as a streak prize.
     playerCars: [
-      { id: 'taxi',    name: 'Taxi Tony',    body: 'taxi',    accelMul: 1.00, speedMul: 1.00, frictionMul: 1.00, mass: 1.0, blurb: 'Balanced. Reliable.' },
-      { id: 'hotrod',  name: 'Flame Rod',    body: 'hotrod',  accelMul: 1.12, speedMul: 1.12, frictionMul: 1.00, mass: 0.9, blurb: 'Fast. Flames included.' },
-      { id: 'bubble',  name: 'Bubble Bop',   body: 'bubble',  accelMul: 1.00, speedMul: 0.92, frictionMul: 0.85, mass: 0.9, blurb: 'Bouncy and slidy.' },
-      { id: 'monster', name: 'Big Rumble',   body: 'monster', accelMul: 0.82, speedMul: 0.92, frictionMul: 1.20, mass: 1.6, blurb: 'Slow, but hard to shove.' },
-      { id: 'buggy',   name: 'Dune Buggy',   body: 'buggy',   accelMul: 1.25, speedMul: 1.00, frictionMul: 0.75, mass: 0.9, blurb: 'Snappy and sideways.' },
-      { id: 'mini',    name: 'Pocket Mini',  body: 'mini',    accelMul: 1.30, speedMul: 0.95, frictionMul: 1.00, mass: 0.7, blurb: 'Tiny. Zippy. Wobbly.' },
-      // streak reward: same handling as the taxi, it's a looks-only prize (no pay-to-win)
-      { id: 'disco',   name: 'Disco Dan',    body: 'disco',   accelMul: 1.00, speedMul: 1.00, frictionMul: 1.00, mass: 1.1, blurb: 'Rare! Brings the party.', unlock: 'streak7', unlockText: 'Reach a 7-day streak' },
+      { id: 'taxi',    name: 'Taxi Tony',    body: 'taxi',    price: 0,    blurb: 'Knows a shortcut. It is this road.' },
+      { id: 'mini',    name: 'Pocket Mini',  body: 'mini',    price: 150,  blurb: 'Tiny. Shouty. Wobbly.' },
+      { id: 'bubble',  name: 'Bubble Bop',   body: 'bubble',  price: 250,  blurb: 'Mostly window.' },
+      { id: 'buggy',   name: 'Dune Buggy',   body: 'buggy',   price: 250,  blurb: 'Who needs doors?' },
+      { id: 'hotrod',  name: 'Flame Rod',    body: 'hotrod',  price: 400,  blurb: 'Loud on purpose.' },
+      { id: 'monster', name: 'Big Rumble',   body: 'monster', price: 500,  blurb: 'Big wheels, big feelings.' },
+      { id: 'disco',   name: 'Disco Dan',    body: 'disco',   price: 1500, blurb: 'Rare! Brings the party.', unlock: 'streak7', unlockText: 'Reach a 7-day streak' },
     ],
     accessories: [
-      { id: 'none',      name: 'None' },
-      { id: 'antenna',   name: 'Antenna' },
-      { id: 'spoiler',   name: 'Spoiler' },
-      { id: 'dice',      name: 'Fuzzy dice' },
-      { id: 'flag',      name: 'Race flag' },
-      { id: 'crown',     name: 'Crown' },
-      { id: 'duck',      name: 'Rubber duck' },
-      { id: 'propeller', name: 'Propeller' },
-      { id: 'cone',      name: 'Cone hat' },
+      { id: 'none',      name: 'None',        price: 0 },
+      { id: 'antenna',   name: 'Antenna',     price: 0 },
+      { id: 'flag',      name: 'Race flag',   price: 40 },
+      { id: 'dice',      name: 'Fuzzy dice',  price: 60 },
+      { id: 'cone',      name: 'Cone hat',    price: 60 },
+      { id: 'spoiler',   name: 'Spoiler',     price: 80 },
+      { id: 'duck',      name: 'Rubber duck', price: 120 },
+      { id: 'propeller', name: 'Propeller',   price: 140 },
+      { id: 'crown',     name: 'Crown',       price: 300 },
     ],
     decals: [
-      { id: 'none',    name: 'Plain' },
-      { id: 'stripes', name: 'Racing stripes' },
-      { id: 'flames',  name: 'Flames' },
-      { id: 'dots',    name: 'Polka dots' },
-      { id: 'bolt',    name: 'Lightning' },
-      { id: 'checker', name: 'Checker' },
-      { id: 'stars',   name: 'Stars' },
+      { id: 'none',    name: 'Plain',          price: 0 },
+      { id: 'stripes', name: 'Racing stripes', price: 0 },
+      { id: 'dots',    name: 'Polka dots',     price: 50 },
+      { id: 'checker', name: 'Checker',        price: 70 },
+      { id: 'bolt',    name: 'Lightning',      price: 90 },
+      { id: 'flames',  name: 'Flames',         price: 120 },
+      { id: 'stars',   name: 'Stars',          price: 120 },
     ],
-    trails: [ // what you leave behind while a star boost is active
-      { id: 'rainbow', name: 'Rainbow' },
-      { id: 'fire',    name: 'Fire' },
-      { id: 'hearts',  name: 'Hearts' },
-      { id: 'bubbles', name: 'Bubbles' },
-      { id: 'stars',   name: 'Stardust' },
-      { id: 'confetti', name: 'Confetti', unlock: 'streak3', unlockText: 'Reach a 3-day streak' },
+    trails: [ // what you leave behind while dashing or boosting
+      { id: 'rainbow',  name: 'Rainbow',  price: 0 },
+      { id: 'bubbles',  name: 'Bubbles',  price: 60 },
+      { id: 'hearts',   name: 'Hearts',   price: 80 },
+      { id: 'fire',     name: 'Fire',     price: 120 },
+      { id: 'stars',    name: 'Stardust', price: 120 },
+      { id: 'confetti', name: 'Confetti', price: 400, unlock: 'streak3', unlockText: 'Reach a 3-day streak' },
     ],
     hornStyles: [
-      { id: 'parp',  name: 'Parp',   pitch: 1.0 },
-      { id: 'beep',  name: 'Beep',   pitch: 1.3 },
-      { id: 'honk',  name: 'Honk',   pitch: 0.75 },
-      { id: 'squeak',name: 'Squeak', pitch: 1.6 },
+      { id: 'parp',   name: 'Parp',    pitch: 1.0,  price: 0 },
+      { id: 'beep',   name: 'Beep',    pitch: 1.3,  price: 0 },
+      { id: 'honk',   name: 'Honk',    pitch: 0.75, price: 40 },
+      { id: 'squeak', name: 'Squeak',  pitch: 1.6,  price: 60 },
+      { id: 'fog',    name: 'Foghorn', pitch: 0.48, price: 120 },
+      { id: 'tweet',  name: 'Tweety',  pitch: 2.3,  price: 120 },
     ],
 
     // ---------------- LEVELS 1–10 (hand tuned) ----------------
     // speed: base lane speed px/s  | spawn: avg seconds between spawns per lane
     // gapTime: guaranteed min seconds of open road between consecutive vehicles in a lane
     // types: spawn weights | weave: bike lane-change attempts per second
+    // lanes: how many lanes carry traffic. A safe island is added in the middle (see getLevel).
     levels: [
       null,
-      { lanes: 4, speed: 78,  spawn: 8.00,  gapTime: 1.7,  types: { car: 1 }, coins: 'scattered', coinCount: 10,
+      { lanes: 6, speed: 78,  spawn: 8.00,  gapTime: 1.7,  types: { car: 1 }, coins: 'scattered', coinCount: 12,
         star: false, cones: false, lights: false, rain: false, weave: 0, timer: 90,
-        news: ['Cross the road, grab coins, reach the top!', 'Take your time: traffic is slow and friendly', 'Near-misses = SWEET! combo points'] },
-      { lanes: 4, speed: 88,  spawn: 9.50,  gapTime: 1.5,  types: { car: 3, truck: 1 }, coins: 'trails', coinCount: 14,
+        news: ['Cross the road, grab coins, reach the top!', 'The grass island in the middle is SAFE', 'Crash after the island? You restart there'] },
+      { lanes: 6, speed: 90,  spawn: 8.20,  gapTime: 1.5,  types: { car: 3, truck: 1 }, coins: 'trails', coinCount: 16,
         star: true, cones: false, lights: false, rain: false, weave: 0, timer: 90,
         news: ['NEW: Trucks! Big & slow.', 'NEW: Coin trails + ⭐ Star = speed boost!'] },
-      { lanes: 4, speed: 98,  spawn: 6.50,  gapTime: 1.35, types: { car: 3, truck: 1, bus: 1, bike: 1.2 }, coins: 'trails', coinCount: 16,
+      { lanes: 7, speed: 98,  spawn: 6.50,  gapTime: 1.35, types: { car: 3, truck: 1, bus: 1, bike: 1.2 }, coins: 'trails', coinCount: 18,
         star: true, cones: false, lights: false, rain: false, weave: 0.25, timer: 90,
-        news: ['NEW: Buses! Long boys.', 'NEW: Motorbikes! They weave!'] },
-      { lanes: 4, speed: 113, spawn: 5.20,  gapTime: 1.2,  types: { car: 3, truck: 1, bus: 1, bike: 1.3, cart: 0.6, tire: 0.6 }, coins: 'trails', coinCount: 16,
+        news: ['7 LANES! Buses! Long boys.', 'NEW: Motorbikes! They weave!'] },
+      { lanes: 8, speed: 113, spawn: 5.20,  gapTime: 1.2,  types: { car: 3, truck: 1, bus: 1, bike: 1.3, cart: 0.6, tire: 0.6 }, coins: 'trails', coinCount: 20,
         star: true, cones: false, lights: false, rain: false, weave: 0.3, timer: 90,
-        news: ['NEW: Runaway shopping carts & rolling tyres!', 'Traffic +15% speed, +20% spawns'] },
-      { lanes: 4, speed: 122, spawn: 4.50,  gapTime: 1.12, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.8, tire: 0.8 }, coins: 'trails', coinCount: 18,
+        news: ['8 LANES!', 'NEW: Runaway shopping carts & rolling tyres!'] },
+      { lanes: 8, speed: 122, spawn: 4.50,  gapTime: 1.12, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.8, tire: 0.8 }, coins: 'trails', coinCount: 20,
         star: true, cones: false, lights: false, rain: false, weave: 0.3, timer: 90,
         news: ['Wackier! Faster!'] },
-      { lanes: 4, speed: 130, spawn: 2.80,  gapTime: 1.05, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 18,
+      { lanes: 8, speed: 130, spawn: 3.90,  gapTime: 1.05, types: { car: 3, truck: 1, bus: 1, bike: 1.4, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 22,
         star: true, cones: true, lights: false, rain: false, weave: 0.35, timer: 60,
         news: ['NEW: Roadworks cones block lanes', 'Timer drops to 60s!'] },
-      { lanes: 4, speed: 138, spawn: 2.60,  gapTime: 1.0,  types: { car: 3, truck: 1, bus: 1, bike: 1.5, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 20,
+      { lanes: 9, speed: 138, spawn: 3.65,  gapTime: 1.0,  types: { car: 3, truck: 1, bus: 1, bike: 1.5, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 22,
         star: true, cones: true, lights: false, rain: false, weave: 0.4, timer: 60,
-        news: ['More cones, more chaos!'] },
-      { lanes: 5, speed: 146, spawn: 2.45,  gapTime: 0.92, types: { car: 3, truck: 1, bus: 1, bike: 1.6, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 20,
+        news: ['9 LANES! More cones, more chaos!'] },
+      { lanes: 10, speed: 146, spawn: 3.60,  gapTime: 0.92, types: { car: 3, truck: 1, bus: 1, bike: 1.6, cart: 0.9, tire: 0.9 }, coins: 'trails', coinCount: 24,
         star: true, cones: true, lights: true, rain: true, weave: 0.5, timer: 60,
-        news: ['NEW: 5 lanes!', 'NEW: Traffic lights! Cross on 🚶 WALK', 'Running a red = CRASH', 'NEW: Rain! Slidy steering'] },
-      { lanes: 5, speed: 156, spawn: 2.00,  gapTime: 0.88, types: { car: 3, truck: 1, bus: 1, bike: 1.7, cart: 1, tire: 1 }, coins: 'trails', coinCount: 22,
+        news: ['10 LANES!', 'NEW: Traffic lights! Cross on 🚶 WALK', 'Running a red = CRASH', 'NEW: Rain! Slidy steering'] },
+      { lanes: 10, speed: 156, spawn: 3.25,  gapTime: 0.88, types: { car: 3, truck: 1, bus: 1, bike: 1.7, cart: 1, tire: 1 }, coins: 'trails', coinCount: 24,
         star: true, cones: true, lights: true, rain: true, weave: 0.55, timer: 60,
         news: ['Bikes change lanes faster'] },
-      { lanes: 6, speed: 166, spawn: 1.75, gapTime: 0.85, types: { car: 3, truck: 1, bus: 1, bike: 1.8, cart: 1, tire: 1 }, coins: 'trails', coinCount: 24,
+      { lanes: 12, speed: 166, spawn: 3.20, gapTime: 0.85, types: { car: 3, truck: 1, bus: 1, bike: 1.8, cart: 1, tire: 1 }, coins: 'trails', coinCount: 26,
         star: true, cones: true, lights: true, rain: true, weave: 0.6, timer: 60,
-        news: ['NEW: 6 lanes!', 'Last training level. Endless mode next!'] },
+        news: ['12 LANES! The whole motorway!', 'Last training level. Endless mode next!'] },
     ],
 
     // Level 11+ : endless scaling from level 10
-    endless: { baseSpeed: 168, baseSpawn: 1.12, baseGapTime: 0.85, speedGrowth: 1.05, spawnGrowth: 1.05, maxSpeed: 320, minSpawn: 0.7, minGapTime: 0.75, timer: 60 },
+    endless: { baseSpeed: 168, baseSpawn: 2.20, baseGapTime: 0.85, speedGrowth: 1.05, spawnGrowth: 1.05, maxSpeed: 320, minSpawn: 1.2, minGapTime: 0.75, timer: 75, lanes: [8, 12] },
   };
 
   // Tiny deterministic hash -> [0,1) so endless levels are identical for everyone.
@@ -195,18 +206,21 @@
       L.speed = Math.min(E.maxSpeed, E.baseSpeed * Math.pow(E.speedGrowth, k));
       L.spawn = Math.max(E.minSpawn, E.baseSpawn / Math.pow(E.spawnGrowth, k));
       L.gapTime = Math.max(E.minGapTime, E.baseGapTime - 0.01 * k);
-      L.lanes = lvlRand(n, 1) < 0.25 ? 4 : 5;
+      L.lanes = E.lanes[0] + Math.floor(lvlRand(n, 1) * (E.lanes[1] - E.lanes[0] + 1));
       L.rain = lvlRand(n, 2) < 0.5;
       L.lights = lvlRand(n, 3) < 0.55;
       L.cones = lvlRand(n, 4) < 0.6;
       L.weave = Math.min(1, 0.6 + 0.03 * k);
       L.timer = E.timer;
-      L.news = ['Traffic +5% speed, +5% spawns'];
+      L.news = [L.lanes + ' lanes · traffic +5% speed'];
       if (L.rain) L.news.push('🌧 Rain!');
       if (L.lights) L.news.push('🚦 Traffic lights');
       if (L.cones) L.news.push('🚧 Roadworks');
     }
     L.n = n;
+    // The road gets one extra row: a grass island between the two directions. No traffic ever enters it, and a
+    // car that crashes after reaching it restarts there. From here on L.lanes counts ROWS (island included).
+    L.drive = L.lanes; L.island = Math.floor(L.lanes / 2); L.lanes += 1;
     L.theme = CONFIG.themeFor(n);
     if (n > 1 && (n - 1) % CONFIG.themeEvery === 0) L.news.unshift('NEW THEME: ' + L.theme.toUpperCase() + '!');
     return L;

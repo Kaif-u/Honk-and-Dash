@@ -9,6 +9,7 @@
  *  3. Car-following: nothing ever overlaps the vehicle in front (horn stuns create queues, not pile-ups).
  *  4. Bikes blink their indicator before weaving, and only into a lane with free space.
  *  5. Cones only appear in a lane that has been emptied first (spawning is paused for it).
+ *  6. Nothing ever drives on the island row (lvl.island): it is a safe place to stop.
  */
 const C = require('../shared/config.js');
 const S = require('../shared/sim.js');
@@ -27,6 +28,12 @@ const hashSeed = (a, b) => (Math.imul(a ^ 0x9e3779b9, 2654435761) + Math.imul(b,
 const TYPES = Object.keys(C.vehicles);
 const WW = C.world.width;
 
+/** A random row that isn't the island. */
+function pickLane(lvl, rng, from = 0) {
+  const hasIsland = lvl.island >= from, i = from + Math.floor(rng() * (lvl.lanes - from - (hasIsland ? 1 : 0)));
+  return hasIsland && i >= lvl.island ? i + 1 : i;
+}
+
 class Traffic {
   constructor(lvl, seed) {
     this.lvl = lvl;
@@ -41,12 +48,15 @@ class Traffic {
       this.lanes.push({
         i, y: S.laneY(i), dir: S.laneDir(i, lvl.lanes),
         speed: lvl.speed * (0.88 + 0.24 * this.rng()),
-        timer: this.rng() * lvl.spawn, blocked: false, coneT: 0,
+        timer: this.rng() * lvl.spawn, blocked: i === lvl.island, island: i === lvl.island, coneT: 0,
       });
     }
     // Light cycle (from the crossers' point of view): go = cars drive, walk = cars stop.
     this.light = { state: 'go', t: C.lights.goMs / 1000 };
   }
+
+  /** Any lane with traffic, at random. */
+  driveLane() { return pickLane(this.lvl, this.rng); }
 
   randRange([a, b]) { return a + (b - a) * this.rng(); }
 
@@ -139,8 +149,8 @@ class Traffic {
       return;
     }
     this.coneTimer -= dt;
-    if (this.coneTimer <= 0 && !this.lanes.some((l) => l.blocked)) {
-      const li = Math.floor(this.rng() * this.lanes.length);
+    if (this.coneTimer <= 0 && !this.lanes.some((l) => l.blocked && !l.island)) {
+      const li = this.driveLane();
       this.lanes[li].blocked = true;
       this.conePlan = { lane: li };
       this.coneTimer = this.randRange(C.cones.everyMs) / 1000 + C.cones.durationMs / 1000;
@@ -152,6 +162,7 @@ class Traffic {
     this.updateCones(dt);
 
     for (const lane of this.lanes) {
+      if (lane.island) continue;
       lane.timer -= dt;
       if (lane.timer <= 0) {
         if (this.trySpawn(lane)) lane.timer = this.lvl.spawn * (0.6 + 0.8 * this.rng());
@@ -213,7 +224,7 @@ class Traffic {
       if (v.weaveCd > 0) continue;
       v.weaveCd = 0.8 + this.rng() * 1.5;
       if (this.rng() > this.lvl.weave) continue;
-      const cand = [v.lane - 1, v.lane + 1].filter((li) => li >= 0 && li < this.lanes.length && this.lanes[li].dir === v.dir);
+      const cand = [v.lane - 1, v.lane + 1].filter((li) => li >= 0 && li < this.lanes.length && !this.lanes[li].island && this.lanes[li].dir === v.dir);
       if (!cand.length) continue;
       const target = cand[Math.floor(this.rng() * cand.length)];
       if (this.laneFree(target, v.x, 90)) { v.sigLane = target; v.signal = 0.6; }
@@ -234,12 +245,12 @@ function generateCoins(lvl, rng) {
   const W = C.world.width;
   if (lvl.coins === 'scattered') {
     for (let i = 0; i < lvl.coinCount; i++) {
-      coins.push({ x: 80 + rng() * (W - 160), y: S.laneY(Math.floor(rng() * lvl.lanes)), star: false });
+      coins.push({ x: 80 + rng() * (W - 160), y: S.laneY(pickLane(lvl, rng)), star: false });
     }
   } else {
     while (coins.length < lvl.coinCount) {
       if (rng() < 0.5) { // horizontal trail along a lane
-        const y = S.laneY(Math.floor(rng() * lvl.lanes)), x0 = 80 + rng() * (W - 360);
+        const y = S.laneY(pickLane(lvl, rng)), x0 = 80 + rng() * (W - 360);
         for (let k = 0; k < 5; k++) coins.push({ x: x0 + k * 48, y, star: false });
       } else { // vertical column straight across the road
         const x = 80 + rng() * (W - 160);
@@ -248,11 +259,11 @@ function generateCoins(lvl, rng) {
     }
     coins.length = lvl.coinCount;
   }
-  if (lvl.star) coins.push({ x: 200 + rng() * (W - 400), y: S.laneY(Math.floor(lvl.lanes / 2)), star: true });
+  if (lvl.star) coins.push({ x: 200 + rng() * (W - 400), y: S.laneY(lvl.island > 0 ? lvl.island - 1 : Math.floor(lvl.lanes / 2)), star: true }); // just past the island
   // ? mystery boxes from level 3 (two from level 6)
   if (!(lvl.n < C.boxes.fromLevel)) {
     const nb = lvl.n >= 6 || lvl.n === undefined ? 2 : 1;
-    for (let i = 0; i < nb; i++) coins.push({ x: 150 + rng() * (W - 300), y: S.laneY(Math.floor(rng() * lvl.lanes)), star: false, box: true });
+    for (let i = 0; i < nb; i++) coins.push({ x: 150 + rng() * (W - 300), y: S.laneY(pickLane(lvl, rng)), star: false, box: true });
   }
   return coins.map((c, i) => ({ id: i, x: Math.round(c.x), y: Math.round(c.y), star: c.star, box: !!c.box, alive: true }));
 }
@@ -260,9 +271,9 @@ function generateCoins(lvl, rng) {
 /** Jump pads (seeded): sit in lane centres, spread across the road. */
 function generatePads(lvl, rng) {
   if (lvl.n < C.pads.fromLevel && lvl.n !== undefined) return [];
-  const W = C.world.width, count = lvl.lanes >= 5 ? 3 : 2, pads = [];
+  const W = C.world.width, count = lvl.lanes >= 9 ? 4 : lvl.lanes >= 5 ? 3 : 2, pads = [];
   for (let i = 0; i < count; i++) {
-    const lane = 1 + Math.floor(rng() * (lvl.lanes - 1)); // never the first lane you enter
+    const lane = pickLane(lvl, rng, 1); // never the last lane: the hop would carry you straight over the line
     pads.push({ id: i, x: Math.round(120 + (i + rng() * 0.6 + 0.2) * (W - 240) / count), y: Math.round(S.laneY(lane)) });
   }
   return pads;

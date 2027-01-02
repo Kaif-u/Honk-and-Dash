@@ -25,7 +25,7 @@ export class Renderer {
   }
 
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr || 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr || 2); this.clean = false;
     this.cv.width = Math.floor(innerWidth * this.dpr); this.cv.height = Math.floor(innerHeight * this.dpr);
     this.cw = innerWidth; this.ch = innerHeight;
     // Phones see ~560 world px and follow the car; big screens zoom in for chunkier art.
@@ -37,7 +37,9 @@ export class Renderer {
 
   // ---------------- effects API (called from event handlers) ----------------
   addShake(n) { if (this.settings.shake && !this.settings.reduced) this.shake = Math.min(18, this.shake + n); }
+  // while the 3D world is on, this.fx3d draws these on the graphics chip instead
   burst(x, y, n, colors, kind = 'confetti', speed = 260) {
+    if (this.fx3d) return this.fx3d.burst(x, y, n, colors, kind, speed);
     if (this.settings.reduced) n = Math.ceil(n / 3);
     for (let i = 0; i < n && this.particles.length < MAX_PARTICLES; i++) {
       const a = Math.random() * TAU, s = rand(0.3, 1) * speed;
@@ -47,12 +49,13 @@ export class Renderer {
     if (kind === 'confetti' && n > 15) this.puff(x, y, 6, '#ffffff', 26); // crash smoke
   }
   puff(x, y, n, color = '#e8e3f5', size = 10, vx = 0) {
+    if (this.fx3d) return this.fx3d.puff(x, y, n, color, size, vx);
     for (let i = 0; i < n && this.particles.length < MAX_PARTICLES; i++) {
       this.particles.push({ x: x + rand(-6, 6), y: y + rand(-6, 6), vx: vx + rand(-30, 30), vy: rand(-30, 10), life: rand(0.5, 0.9), max: 0.9, c: color, size: size * rand(0.6, 1), kind: 'puff', rot: 0, vr: 0 });
     }
   }
   pop(x, y, text, color = '#ffe14d', size = 26) { this.pops.push({ x, y, text, color, size, life: 1.1, max: 1.1 }); if (this.pops.length > 30) this.pops.shift(); }
-  ring(x, y, color) { this.rings.push({ x, y, r: 10, life: 0.5, color }); }
+  ring(x, y, color) { if (this.fx3d) return this.fx3d.ring(x, y, color); this.rings.push({ x, y, r: 10, life: 0.5, color }); }
   squash(pid, sx, sy) { const d = this.pd(pid); d.sx = sx; d.sy = sy; }
   honked(pid) { this.pd(pid).honkT = 0.7; }
   flash(a = 0.35) { if (!this.settings.reduced) this.flashA = Math.max(this.flashA || 0, a); }
@@ -151,25 +154,16 @@ export class Renderer {
   }
 
   // ---------------- attract mode for the menus ----------------
-  demoScene(dt) {
-    const themes = C.themes;
-    if (!this.demo) this.demo = { tIdx: 0, tT: 0, veh: [], id: 1, spawn: [] };
+  /** A quiet street for behind the menus. big = the 3D version: wider, and one world per visit (building one takes a moment). */
+  demoScene(dt, big = false) {
+    const themes = C.themes, fresh = !this.demo || this.demo.big !== big;
+    if (fresh) this.demo = { big, tIdx: big ? (Math.random() * themes.length) | 0 : 0, tT: 0, veh: [], id: 1, spawn: [] };
     const D = this.demo;
     D.tT += dt;
-    if (D.tT > 14) { D.tT = 0; D.tIdx = (D.tIdx + 1) % themes.length; D.veh = []; }
-    const lvl = { lanes: 4, theme: themes[D.tIdx], rain: false, lights: false };
-    if (D.spawn.length !== lvl.lanes) D.spawn = Array.from({ length: lvl.lanes }, (_, i) => i * 0.7);
-    for (let i = 0; i < lvl.lanes; i++) {
-      D.spawn[i] -= dt;
-      if (D.spawn[i] <= 0) {
-        const pool = ['car', 'car', 'car', 'truck', 'bus', 'bike', 'cart', 'tire'], type = pool[(Math.random() * pool.length) | 0];
-        const dir = S.laneDir(i, lvl.lanes), spec = C.vehicles[type], sp = (90 + i * 12) * spec.speedMul;
-        D.veh.push({ id: D.id++, type, dir, x: dir > 0 ? -100 : W + 100, y: S.laneY(i), vx: dir * sp, spin: 0, stun: 0, sig: 0, lane: i });
-        D.spawn[i] = rand(2.2, 4.2);
-      }
-    }
-    for (const v of D.veh) { v.x += v.vx * dt; v.spin += v.vx * dt / 15; }
-    D.veh = D.veh.filter((v) => v.x > -220 && v.x < W + 220);
+    if (D.tT > 14 && !big) { D.tT = 0; D.tIdx = (D.tIdx + 1) % themes.length; D.veh = []; }
+    const lvl = { lanes: big ? 7 : 5, island: big ? 3 : 2, theme: themes[D.tIdx], rain: false, lights: false };
+    if (fresh) for (let i = 0; i < 90; i++) this.demoTraffic(D, lvl, 0.1); // start with traffic already on the road
+    this.demoTraffic(D, lvl, dt);
     // the player's own garage car(s) waiting on the start grid
     const lobby = this.app.lobby && this.app.lobby.players && this.app.lobby.players.length ? this.app.lobby.players : null;
     const prof = this.app.ui.profile || {};
@@ -179,6 +173,25 @@ export class Renderer {
     const players = list.map((p, i) => ({ id: p.id, x: S.startX(p.slot), y: sy + Math.sin(this.t * 3 + i) * 1.5, vx: 0, vy: 0, on: true, me: false, idle: true }));
     const byId = new Map(list.map((p) => [p.id, p]));
     return { lvl, players, traffic: D.veh, info: (id) => byId.get(id) };
+  }
+
+  demoTraffic(D, lvl, dt) {
+    if (D.spawn.length !== lvl.lanes) D.spawn = Array.from({ length: lvl.lanes }, (_, i) => i * 0.7);
+    for (let i = 0; i < lvl.lanes; i++) {
+      if (i === lvl.island) continue;
+      D.spawn[i] -= dt;
+      if (D.spawn[i] <= 0) {
+        const pool = ['car', 'car', 'car', 'truck', 'bus', 'bike', 'cart', 'tire'], type = pool[(Math.random() * pool.length) | 0];
+        const dir = S.laneDir(i, lvl.lanes), spec = C.vehicles[type], sp = (90 + i * 12) * spec.speedMul;
+        D.veh.push({ id: D.id++, type, dir, x: dir > 0 ? -200 : W + 200, y: S.laneY(i), vx: dir * sp, cruise: sp, spin: 0, stun: 0, sig: 0, lane: i });
+        D.spawn[i] = rand(2.2, 4.2);
+      }
+    }
+    for (const v of D.veh) {
+      let sp = v.cruise; for (const o of D.veh) if (o !== v && o.lane === v.lane) { const gap = (o.x - v.x) * v.dir; if (gap > 0 && gap < 190) sp = Math.min(sp, Math.abs(o.vx)); } // nobody drives through anybody
+      v.vx = v.dir * sp; v.x += v.vx * dt; v.spin += v.vx * dt / 15;
+    }
+    D.veh = D.veh.filter((v) => v.x > -260 && v.x < W + 260);
   }
 
   // ---------------- vehicles ----------------
@@ -283,14 +296,16 @@ export class Renderer {
 
   dashFx(e) {
     if (this.settings.reduced || e.x == null) return;
+    if (this.fx3d) return this.fx3d.dash(e);
     for (let i = 0; i < 8; i++) this.puff(e.x + rand(-14, 14), e.y + rand(-10, 20), 1, 'rgba(200,240,255,.8)', 7);
   }
   padHit(id) { this.app.game.padHit[id] = this.t; }
   cheer(x) {
     if (this.settings.reduced) return;
+    this.crowdHype = 2.5;
+    if (this.fx3d) return this.fx3d.cheer(x);
     const y = S.roadTop() - 40;
     for (const px of [x - 90, x + 90]) this.burst(px, y, 24, ['#ff3c8e', '#ffe14d', '#3ce0ff', '#7cff6b'], 'confetti', 340);
-    this.crowdHype = 2.5;
   }
 
   drawPlayer(ctx, p, dt, info, th) {

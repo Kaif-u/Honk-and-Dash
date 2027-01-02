@@ -305,6 +305,7 @@ function road(c, lvl, th, res, theme) {
   c.fillRect(-TUN - 40, rt, W + TUN * 2 + 80, rb - rt);
   // worn tyre tracks in every lane
   for (let i = 0; i < lvl.lanes; i++) {
+    if (i === lvl.island) continue;
     const y = S.laneY(i);
     for (const o of [-11, 11]) { const g = c.createLinearGradient(0, y + o - 5, 0, y + o + 5); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(10,4,25,.1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(-TUN, y + o - 5, W + TUN * 2, 10); }
   }
@@ -312,6 +313,7 @@ function road(c, lvl, th, res, theme) {
   const mid = Math.floor(lvl.lanes / 2);
   for (let i = 1; i < lvl.lanes; i++) {
     const y = rt + i * LH;
+    if (i === lvl.island || i === lvl.island + 1) continue; // the kerb is the line here
     if (i === mid) {
       c.fillStyle = th.median;
       if (th.night) { c.save(); c.shadowColor = th.median; c.shadowBlur = 10; }
@@ -329,6 +331,7 @@ function road(c, lvl, th, res, theme) {
   // painted direction arrows and words
   c.save(); c.globalAlpha = 0.22; c.fillStyle = '#ffffff';
   for (let i = 0; i < lvl.lanes; i++) {
+    if (i === lvl.island) continue;
     const d = S.laneDir(i, lvl.lanes), y = S.laneY(i);
     for (const x of [120, W - 120]) { c.save(); c.translate(x + (i % 2) * 40, y); c.scale(d, 1); c.beginPath(); c.moveTo(-22, -3); c.lineTo(6, -3); c.lineTo(6, -9); c.lineTo(20, 0); c.lineTo(6, 9); c.lineTo(6, 3); c.lineTo(-22, 3); c.closePath(); c.fill(); c.restore(); }
   }
@@ -341,8 +344,17 @@ function road(c, lvl, th, res, theme) {
     c.fillStyle = 'rgba(255,255,255,.9)';
     c.fillRect(cx - cw / 2 - 16, rt + 10, 5, (rb - rt) / 2 - 14); c.fillRect(cx + cw / 2 + 11, (rt + rb) / 2 + 4, 5, (rb - rt) / 2 - 14);
   }
+  // the safe island: kerbs, grass, flowers
+  const isl = lvl.island > 0 ? rt + lvl.island * LH : 0;
+  if (isl) {
+    c.fillStyle = pattern(c, pavingTile(th, res), res); c.fillRect(-TUN - 40, isl, W + TUN * 2 + 80, LH);
+    c.fillStyle = pattern(c, groundTile(theme, th, res), res); c.fillRect(-TUN - 40, isl + 15, W + TUN * 2 + 80, LH - 30);
+    if (!th.night) for (let i = 0; i < 60; i++) { ell(c, r() * W, isl + 19 + r() * (LH - 38), 2.6, 2.6); c.fillStyle = ['#ffffff', '#ff7ac6', '#ffe14d'][i % 3]; c.fill(); }
+    c.save(); c.globalAlpha = 0.5; c.fillStyle = '#ffffff'; c.font = 'bold 22px Bungee, Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const x of [W * 0.25, W * 0.75]) c.fillText(window.HD_MEMES.island, x, isl + LH / 2 + 1); c.restore();
+  }
   // curbs: lifted kerb stones with alternating paint
-  for (const [y, dir] of [[rt, -1], [rb, 1]]) {
+  for (const [y, dir] of isl ? [[rt, -1], [isl, 1], [isl + LH, -1], [rb, 1]] : [[rt, -1], [rb, 1]]) {
     for (let x = -TUN - 40; x < W + TUN + 40; x += 20) {
       const kx = Math.floor((x + TUN + 40) / 20);
       c.fillStyle = kx % 2 ? '#ffffff' : th.curb;

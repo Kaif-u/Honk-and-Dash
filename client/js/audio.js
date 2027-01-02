@@ -57,6 +57,7 @@ export class AudioFX {
     this.tone(330 * pitch, 0.28, { type: 'square', vol: 0.18 * vol });
     this.tone(415 * pitch, 0.28, { type: 'sawtooth', vol: 0.12 * vol });
   }
+  tick(f = 0) { if (!this.ok()) return; this.tone(880 + f * 700, 0.05, { vol: 0.09, type: 'triangle' }); } // coins counting up
   coin() { if (!this.ok()) return; this.tone(988, 0.07, { vol: 0.15 }); this.tone(1319, 0.18, { vol: 0.15, delay: 0.06 }); }
   star() { if (!this.ok()) return; [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.15, { vol: 0.14, delay: i * 0.06, type: 'triangle' })); }
   crash() {

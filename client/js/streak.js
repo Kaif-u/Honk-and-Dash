@@ -48,6 +48,13 @@ export function status(today = dayNumber()) {
   };
 }
 
+/** Hand over coins won with the streak (they live in the wallet, see wallet.js). */
+export function takeCoins() {
+  const s = load(), n = Math.max(0, Math.floor(+s.wallet || 0));
+  if (n) { s.wallet = 0; save(s); }
+  return n;
+}
+
 export const isUnlocked = (id) => !id || load().unlocks.includes(id);
 
 /**

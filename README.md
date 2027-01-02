@@ -42,7 +42,8 @@ Tip: the host can choose a **Start level** in the lobby (for example 8) to try l
 **Scoring:** coin +10 · ⭐ star +50 plus a 3.5 s speed boost with a rainbow trail · near-miss +5 × combo
 (the combo grows with each near-miss up to x10 and resets on a crash) · first to the finish +100 plus 1 per second left,
 and anyone who finishes during the 3 s "HURRY!" window gets +50 plus the time bonus · crash −20 (the score never goes below 0),
-a spin-out, and a 1.5 s respawn at the start, followed by 1.2 s of blinking invulnerability.
+a spin-out, and a 1.5 s respawn (at the start, or on the grass island if you got that far), followed by 1.2 s of blinking
+invulnerability · first time on the island +10.
 
 A level ends when everyone has finished, 3 s after the first finisher, or when the timer runs out. If **nobody** finishes before
 the timer runs out, it's **game over** and the results screen shows a podium, 👑 MVP, 💥 Most Crashes, 🪙 Coin Hoarder, and 😎 Near-Miss King.
@@ -51,12 +52,12 @@ the timer runs out, it's **game over** and the results screen shows a podium, �
 
 | Level | What's new |
 |---|---|
-| 1 | 2 lanes, slow and sparse cars only, scattered coins, 90 s |
-| 2–3 | 3rd lane, 🚚 trucks (big and slow), coin trails, ⭐ star |
-| 4–5 | 🚌 buses and 🏍 motorbikes (fast, blink and weave between lanes), traffic +15% speed, more spawns, 4th lane at 5 |
-| 6–7 | 🛒 runaway shopping carts and 🛞 rolling tires, 🚧 roadwork cones close a lane for a few seconds, timer 60 s |
-| 8–10 | 🚦 traffic lights (cross on WALK), 🌧 rain (slidier steering), faster weaving, 5 lanes from 9 |
-| 11+ | Endless: +5% speed and spawns per level, a random mix of rain, lights and cones, a new theme every 5 levels (city → desert → snow → neon → beach) |
+| 1 | 6 lanes with the safe grass island in the middle, slow and sparse cars only, scattered coins, 90 s |
+| 2–3 | 🚚 trucks (big and slow), coin trails, ⭐ star, 7th lane at 3 |
+| 4–5 | 🚌 buses and 🏍 motorbikes (fast, blink and weave between lanes), more spawns, 8 lanes |
+| 6–7 | 🛒 runaway shopping carts and 🛞 rolling tires, 🚧 roadwork cones close a lane for a few seconds, 9 lanes at 7, timer 60 s |
+| 8–10 | 🚦 traffic lights (cross on WALK), 🌧 rain (slidier steering), faster weaving, 10 lanes, then 12 at level 10 |
+| 11+ | Endless: 8–12 lanes, +5% speed and spawns per level, a random mix of rain, lights and cones, a new theme every 5 levels (city → desert → snow → neon → beach) |
 
 Each level opens with a **LEVEL UP!** card listing what's new, followed by a 3-2-1 countdown.
 
@@ -69,13 +70,16 @@ Each level opens with a **LEVEL UP!** card listing what's new, followed by a 3-2
 
 All gameplay numbers live in this one file, which the server and the client both load. Edit it and restart.
 
-- `levels[1..10]`: per level `lanes`, `speed` (px/s), `spawn` (average seconds between spawns per lane),
+- `levels[1..10]`: per level `lanes` (driving lanes; the island is added in the middle), `speed` (px/s), `spawn` (average seconds between spawns per lane),
   `gapTime` (guaranteed gap in seconds), `types` (vehicle spawn weights), `weave` (bike lane-change rate),
   `coins`/`coinCount`, `star`, `cones`, `lights`, `rain`, `timer`, and `news` (the text on the Level Up card).
 - `endless`: growth rates and caps for level 11+. `maxLevel`: set it above 0 to end the match after a fixed level.
 - `player`: acceleration, friction, max speed, hitbox forgiveness, respawn and invulnerability times, boost.
 - `rainGrip`, `scoring`, `nearMiss.distance`, `horn`, `timing`, `lights`, `cones`, `vehicles` (sizes and speed multipliers).
 - `server`: tick rate (30 Hz), max players, the 20 s reconnect window, and the traffic warm-up.
+
+Memes and slang live in `shared/memes.js`: trucks, signs, number plates, stickers, road paint, billboards, shops and pop-up words.
+It is plain text, so trends can be swapped without touching any code.
 
 After tuning, run `npm test`. It prints a table of per-level difficulty and the minimum gap, and it fails if a level
 gets easier than the one before or a gap becomes unfair.
@@ -87,6 +91,7 @@ client/            index.html, style.css
   js/main.js       app glue, event → effects/sounds, frame loop
   js/game.js       snapshot buffer, interpolation (others), prediction + reconciliation (you), traffic extrapolation
   js/renderer.js   canvas: themes, parallax, cars, squash & stretch, particles, camera, minimap
+  js/renderer3d.js Three.js view (level3d, models3d, prints3d, mats3d, booth3d and fx3d.js belong to it)
   js/input.js      keyboard (120 ms input buffer), touch, gamepad
   js/audio.js      Web Audio SFX + procedural funk loop (tempo rises with level)
   js/network.js    Socket.IO, reconnect token, RTT
@@ -98,6 +103,7 @@ server/
   traffic.js       seeded spawner (mulberry32), car-following, lights, cones, bike weaving, coin layouts
 shared/
   config.js        ALL tuning values
+  memes.js         all jokes and slang shown in the game (edit this one when trends change)
   sim.js           world geometry + player movement (identical on server and client)
 ```
 
@@ -111,6 +117,8 @@ shared/
 ## Deploying
 
 **Docker:** `docker build -t honk-dash . && docker run -p 3000:3000 honk-dash`
+
+**Cloudflare (free plan):** import the repo under Workers & Pages. `wrangler.jsonc` holds the settings; the deploy command is `npx wrangler deploy`. `cloudflare/worker.js` runs the same rooms as `server/server.js`.
 
 **Render:** create a new Web Service from the repo. Build command `npm install`, start command `npm start`. Render sets `PORT` automatically.
 
@@ -136,6 +144,6 @@ WebSockets are required. All three hosts support them by default.
 11. **Reconnect identity** uses a random token in `sessionStorage`, so each browser tab counts as a separate player. Nothing is stored on the server beyond in-memory display names.
 12. **Fonts:** Bungee and Fredoka load from the Google Fonts CDN, with system fonts as a fallback. Socket.IO's client is served by the server itself. There are no other external dependencies.
 13. **The host can choose a start level** (1–50) in the lobby, which is handy for testing and tuning.
-14. Level 4–5 spawn and speed increases follow the brief: speed is exactly +15%. Spawn rates were then re-tuned with the
+14. Speeds and spawn rates are tuned with the
     difficulty simulator in `npm test`, so every level is measurably harder than the one before while the fairness gaps hold.
 15. Reduced motion turns off screen shake, camera easing, speed lines, and trails, and cuts particles to a third. Screen shake has its own toggle. If the OS reports a reduced-motion preference, reduced motion starts on.

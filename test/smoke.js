@@ -1,9 +1,10 @@
 /*
  * Headless checks: `npm test` (starts its own server on a random port).
- *  1. Traffic fairness + difficulty curve across levels 1..15 (pure simulation)
+ *  1. Traffic fairness + difficulty curve across levels 1..15 (pure simulation), nothing on the safe island
  *  2. Two clients in one private room see each other; server-only collisions reach both clients
  *  3. Near-miss combo logic resets on crash
  *  4. Disconnect + reconnect within the grace window reclaims the same car
+ *  5. Movement is identical at 30, 60 and 144 Hz; nothing you can buy changes how a car drives
  */
 process.env.PORT = process.env.PORT || String(30000 + Math.floor(Math.random() * 20000));
 const assert = require('assert');
@@ -30,7 +31,9 @@ function fairnessAndDifficulty() {
     for (const seed of seeds) { const tr = new Traffic(lvl, seed); tr.warmup(5);
     for (let t = 0; t < 60; t += dt) {
       tr.update(dt);
+      assert(!tr.vehicles.some((v) => v.lane === lvl.island || Math.abs(v.y - tr.lanes[lvl.island].y) < 40) && !tr.cones.some((c) => c.lane === lvl.island), `level ${n}: something is on the safe island`);
       for (const lane of tr.lanes) {
+        if (lane.island) continue;
         const list = tr.laneVehicles(lane.i).filter((v) => v.lane === lane.i && v.y === v.ty);
         for (let k = 1; k < list.length; k++) {
           const a = list[k - 1], b = list[k];
@@ -55,8 +58,8 @@ function fairnessAndDifficulty() {
     }
     // chance that a straight dash across ALL lanes (one lane after another) is blocked somewhere
     const pLane = unsafe / samples;
-    const difficulty = 1 - Math.pow(1 - pLane, lvl.lanes);
-    rows.push({ n, lanes: lvl.lanes, speed: Math.round(lvl.speed), unsafeLane: +pLane.toFixed(3), difficulty: +difficulty.toFixed(3), minGapSec: +minOpenGapSec.toFixed(2), overlaps, timer: lvl.timer, theme: lvl.theme });
+    const difficulty = 1 - Math.pow(1 - pLane, lvl.drive);
+    rows.push({ n, lanes: lvl.drive, speed: Math.round(lvl.speed), unsafeLane: +pLane.toFixed(3), difficulty: +difficulty.toFixed(3), minGapSec: +minOpenGapSec.toFixed(2), overlaps, timer: lvl.timer, theme: lvl.theme });
     assert(minOpenGapSec >= lvl.gapTime * 0.5, `level ${n}: gap too small (${minOpenGapSec}s)`);
     assert.strictEqual(overlaps, 0, `level ${n}: vehicles overlapped in a lane`);
   }
@@ -67,6 +70,8 @@ function fairnessAndDifficulty() {
     assert(pressure[i] > pressure[i - 1], `level ${i + 1} should be harder than ${i} (${pressure[i]} vs ${pressure[i - 1]})`);
   }
   ok('no overlapping vehicles in any lane, levels 1–15');
+  for (let n = 2; n <= 10; n++) assert(rows[n - 1].lanes >= rows[n - 2].lanes, 'the road never gets narrower in levels 1-10');
+  ok(`roads grow from ${rows[0].lanes} to ${rows[9].lanes} lanes, and nothing ever enters the safe island`);
   ok('moving traffic always leaves a crossable gap (>= 50% of gapTime, usually far more)');
   ok('difficulty pressure strictly increases 1→10: ' + pressure.slice(0, 10).map((p) => p.toFixed(0)).join(' < '));
 }
@@ -85,6 +90,32 @@ function comboLogic() {
   tr.vehicles.push({ id: 2, x: 500, y: 300, w: 72, h: 38 });
   r = Phys.checkTraffic(p, tr); assert(r.crash, 'overlap is a crash');
   ok('near-miss awarded once when a vehicle brushes past; overlap = crash');
+}
+
+function islandCheckpoint() {
+  const { Room } = require('../server/rooms'), S = require('../shared/sim.js'), sink = { emit() {} };
+  const room = new Room({ io: { to: () => ({ emit() {}, volatile: sink }) } }, 'TEST', { solo: true }), p = room.addPlayer({ id: 's' }, 'Ann', 0);
+  room.beginLevel(3); room.phase = 'playing'; room.traffic.vehicles = []; const run = (n) => { for (let i = 0; i < n; i++) { room.traffic.vehicles = []; room.simPlaying(); } };
+  const wreck = () => { p.crashT = 0.01; run(1); };
+  p.y = S.laneY(room.lvl.lanes - 1); run(1); wreck(); assert(p.y > S.roadBottom(room.lvl.lanes), 'a crash before the island restarts at the start');
+  p.y = S.laneY(room.lvl.island); run(1); assert(p.half); p.y = S.laneY(0); run(1); wreck(); assert.strictEqual(p.y, S.laneY(room.lvl.island), 'a crash after the island restarts on it');
+  room.beginLevel(4); assert(!p.half && p.y > S.roadBottom(room.lvl.lanes), 'a new level starts at the start');
+  ok('crash before the island: back to the start. After it: back to the island');
+}
+
+function movementAndShop() {
+  console.log('\n[5] Movement & fair shop');
+  const S = require('../shared/sim.js'), end = [30, 60, 144].map((hz) => {
+    const p = { x: 200, y: S.startY(12), vx: 0, vy: 0, dashT: 0, airT: 0, boostT: 0 }; // up, dash, right, stop: 2 s in all
+    for (let i = 0; i < hz * 2; i++) { const t = i / hz; if (i === hz / 2) S.applyDash(p, { dx: 0, dy: -1 }); S.stepPlayer(p, { dx: t >= 1 && t < 1.5 ? 1 : 0, dy: t < 1 ? -1 : 0 }, 1 / hz, 12, false); }
+    return p;
+  });
+  for (const p of end) assert(Math.hypot(p.x - end[0].x, p.y - end[0].y) < 0.01, 'same path at every frame rate');
+  ok(`the same inputs end on the same spot at 30, 60 and 144 Hz (${end[0].x.toFixed(1)}, ${end[0].y.toFixed(1)})`);
+  const looks = new Set(['id', 'name', 'price', 'streak', 'body', 'blurb', 'pitch', 'unlock', 'unlockText']), shop = [...C.playerCars, ...C.accessories, ...C.decals, ...C.trails, ...C.hornStyles];
+  for (const it of shop) for (const k of Object.keys(it)) assert(looks.has(k), `shop item ${it.id} has a non-cosmetic field "${k}"`);
+  assert(shop.every((it) => it.price >= 0), 'everything has a price');
+  ok(`all ${shop.length} things in the garage are looks and sounds only: every car drives the same`);
 }
 
 function client(name) {
@@ -164,6 +195,12 @@ async function multiplayer() {
   assert(a.level.pads.length >= 2 && a.level.coins.some((c) => c.box), 'level 3 has pads and a box');
   ok('dash fires once then cools down; level 3 has jump pads and a mystery box');
 
+  // Pressed a moment too early: the server holds the press and fires it the instant the dash is ready.
+  a.emit('input', { dx: 0, dy: 1 }); // back to the pavement first, out of the traffic
+  await until(() => { const m = a.last.p.find((p) => p.id === aId); return m.dc > 0 && m.dc <= 0.11; }, 4000, 'dash almost ready');
+  a.emit('dash'); await until(() => nd() === 2, 600, 'early dash press to fire');
+  ok('a dash pressed just before the cooldown ends still fires');
+
   // Disconnect / reconnect
   console.log('\n[4] Disconnect & reconnect');
   const token = b.joined.token, code = b.joined.code, bId = b.joined.pid;
@@ -196,6 +233,8 @@ async function multiplayer() {
   try {
     fairnessAndDifficulty();
     comboLogic();
+    islandCheckpoint();
+    movementAndShop();
     await multiplayer();
     console.log('\nALL CHECKS PASSED ✅');
     process.exit(0);

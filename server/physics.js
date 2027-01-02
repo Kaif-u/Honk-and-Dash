@@ -10,11 +10,11 @@ function playerBox(p) {
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
 }
 function vehicleBox(v) {
-  // Slightly forgiving on traffic too (rounded corners of the drawings).
-  const w = v.w * 0.92, h = v.h * 0.86;
+  // Slightly forgiving on traffic too (rounded corners of the models).
+  const w = v.w * C.trafficBox.w, h = v.h * C.trafficBox.h;
   return { x: v.x - w / 2, y: v.y - h / 2, w, h };
 }
-function coneBox(c) { return { x: c.x - 11, y: c.y - 13, w: 22, h: 26 }; }
+function coneBox(c) { return { x: c.x - 9, y: c.y - 10, w: 18, h: 20 }; }
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const expand = (b, d) => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
 
@@ -52,9 +52,8 @@ function bumpPlayers(list) {
       if (d >= 2 * R || d === 0) continue;
       const nx = dx / d, ny = dy / d, push = (2 * R - d) / 2;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
-      const ma = a.mass || 1, mb = b.mass || 1; // heavier cars are shoved less
-      a.vx -= nx * P.bumpImpulse / ma; a.vy -= ny * P.bumpImpulse / ma;
-      b.vx += nx * P.bumpImpulse / mb; b.vy += ny * P.bumpImpulse / mb;
+      a.vx -= nx * P.bumpImpulse; a.vy -= ny * P.bumpImpulse;
+      b.vx += nx * P.bumpImpulse; b.vy += ny * P.bumpImpulse;
       if (!a.bumpCd && !b.bumpCd) bumps.push([a, b]);
       a.bumpCd = b.bumpCd = 0.3;
     }

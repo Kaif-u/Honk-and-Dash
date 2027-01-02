@@ -1,22 +1,25 @@
 // DOM screens, settings, HUD, lobby, level card, results, emoji wheel, toasts.
 import { drawPlayerCar, INK } from './sprites.js';
 import * as Streak from './streak.js';
+import * as Wallet from './wallet.js';
 const C = window.HD_CONFIG;
+const M = window.HD_MEMES, any = (list) => list[(Math.random() * list.length) | 0];
 const $ = (id) => document.getElementById(id);
-const DEFAULT_PROFILE_KEYS = ['name', 'color', 'car', 'acc', 'horn'];
-const DEFAULTS = { muted: false, music: 0.5, sfx: 0.8, shake: true, reduced: false, colorblind: false, fps: false, view3d: true };
+const put = (el, text) => { text = String(text); if (el.textContent !== text) el.textContent = text; }; // only touch the page when something changed
+const DEFAULTS = { muted: false, music: 0.5, sfx: 0.8, shake: true, reduced: false, colorblind: false, fps: false, view3d: true, quality: 'auto', haptics: true };
 
 export class UI {
   constructor(app) {
     this.app = app;
     this.settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('hd_settings') || '{}') };
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches && localStorage.getItem('hd_settings') === null) this.settings.reduced = true;
-    this.profile = { name: '', color: Math.floor(Math.random() * 8), car: 'taxi', acc: 'none', horn: 'parp', decal: 'none', trail: 'rainbow', ...JSON.parse(localStorage.getItem('hd_profile') || '{}') };
+    this.profile = { name: '', color: Math.floor(Math.random() * 4), car: 'taxi', acc: 'none', horn: 'parp', decal: 'none', trail: 'rainbow', ...JSON.parse(localStorage.getItem('hd_profile') || '{}') };
     this.paused = false; this.wheelOpen = false; this.prevScreen = 'scrTitle'; this.hudTick = 0;
-    // a locked streak prize can't stay selected (e.g. after storage was cleared)
-    const lockedOut = (list, id) => { const it = list.find((x) => x.id === id); return it && it.unlock && !Streak.isUnlocked(it.unlock); };
-    if (lockedOut(C.playerCars, this.profile.car)) this.profile.car = 'taxi';
-    if (lockedOut(C.trails, this.profile.trail)) this.profile.trail = 'rainbow';
+    // something not owned can't stay selected (e.g. after storage was cleared)
+    for (const key in Wallet.SHOP) if (!Wallet.owns(key, this.profile[key])) this.profile[key] = Wallet.SHOP[key][0].id;
+    this.tryOn = null; // {key, id}: a garage item being previewed but not bought yet
+    this.acts = { dash: { el: $('tDash'), p: -1 }, horn: { el: $('tHorn'), p: -1 } };
+    for (const k in this.acts) this.acts[k].ring = this.acts[k].el.querySelector('.ring');
     this.bind(); this.applySettings();
     for (const id of ['bmacTitle', 'bmacRes']) if ($(id)) $(id).href = C.BMAC_URL;
     this.renderStreakTitle();
@@ -27,6 +30,45 @@ export class UI {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('hidden', s.id !== id));
     this.current = id;
     if (id === 'scrTitle') this.renderStreakTitle();
+    if (id !== 'scrGarage') this.tryOn = null;
+    if (id === 'scrSettings') this.renderQuality();
+    this.renderCoins();
+  }
+
+  // ---------- coins ----------
+  renderCoins(n = Wallet.balance()) { document.querySelectorAll('.purse b').forEach((b) => put(b, n)); }
+  bumpPurse() { document.querySelectorAll('.purse').forEach((p) => { p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }); }
+
+  /** Results: count this run's coins into the purse, then show what they can buy. */
+  showGain(g) {
+    const box = $('coinRes'); box.innerHTML = ''; cancelAnimationFrame(this.gainRaf);
+    if (!g) { this.renderCoins(); return; }
+    const big = document.createElement('div'); big.className = 'gain'; big.textContent = '🪙 +0';
+    const why = document.createElement('div'); why.className = 'why';
+    why.textContent = g.total ? [g.coins && `${g.coins} picked up`, g.levels && `${g.levels} for ${g.finishes} level${g.finishes === 1 ? '' : 's'}`, g.near && `${g.near} for near misses`].filter(Boolean).join(' · ') : 'Pick up coins and reach the finish to earn some';
+    box.append(big, why);
+    const after = () => {
+      put(big, `🪙 +${g.total}`); this.renderCoins(); if (g.total) this.bumpPurse();
+      const goal = Wallet.goal(); if (!goal) return;
+      const b = document.createElement('button'); b.className = 'goal';
+      const left = goal.price - Wallet.balance();
+      b.innerHTML = '<span></span><i><b></b></i>';
+      b.firstChild.textContent = goal.affordable ? `🔧 You can get ${goal.name}! Open garage` : `🔒 ${left} more for ${goal.name}`;
+      b.querySelector('b').style.width = Math.round(Math.min(1, Wallet.balance() / goal.price) * 100) + '%';
+      if (goal.affordable) b.classList.add('ready');
+      b.onclick = () => { this.app.audio.pop(); this.prevScreen = 'scrResults'; this.show('scrGarage'); this.startGarage(); this.tap(goal.key, goal.id); };
+      box.append(b);
+    };
+    if (this.settings.reduced || !g.total) return after();
+    this.renderCoins(g.before);
+    const t0 = performance.now() + 500, dur = Math.min(1400, 350 + g.total * 14); let shown = 0, tick = 0;
+    const run = (t) => {
+      if (this.current !== 'scrResults') return after();
+      const f = Math.max(0, Math.min(1, (t - t0) / dur)), n = Math.round(g.total * (1 - (1 - f) * (1 - f)));
+      if (n !== shown) { shown = n; put(big, `🪙 +${n}`); this.renderCoins(g.before + n); if (t - tick > 70) { tick = t; this.app.audio.tick(f); } }
+      if (f < 1) this.gainRaf = requestAnimationFrame(run); else after();
+    };
+    this.gainRaf = requestAnimationFrame(run);
   }
 
   // ---------- daily streak ----------
@@ -35,7 +77,6 @@ export class UI {
     const pill = (txt, cls = '') => { const s = document.createElement('span'); s.className = 'pill ' + cls; s.textContent = txt; out.push(s); };
     pill(st.current > 0 ? `🔥 ${st.current}-day streak` : '🔥 No streak yet', 'fire');
     if (st.freezes) pill(`❄️ ${st.freezes} freeze${st.freezes > 1 ? 's' : ''}`);
-    if (st.wallet) pill(`🪙 ${st.wallet}`);
     return out;
   }
   note(text) { const n = document.createElement('div'); n.className = 'note'; n.textContent = text; return n; }
@@ -74,8 +115,9 @@ export class UI {
     $('btnMulti').onclick = go('scrMulti');
     $('btnGarage').onclick = () => { go('scrGarage')(); this.startGarage(); };
     $('btnMultiGarage').onclick = () => { go('scrGarage')(); this.startGarage(); };
-    $('btnGarageDone').onclick = () => { a.audio.pop(); const back = this.prevScreen && this.prevScreen !== 'scrGarage' ? this.prevScreen : 'scrTitle'; this.show(back); this.prevScreen = 'scrTitle'; this.renderMini(); };
-    $('btnTestHonk').onclick = () => { a.audio.init(); const h = C.hornStyles.find((x) => x.id === this.profile.horn) || C.hornStyles[0]; a.audio.honk(h.pitch, 0.8); this.gar.honk = 0.7; this.gar.sq = 1.3; };
+    $('btnBuy').onclick = () => this.buyTried();
+    $('btnGarageDone').onclick = () => { a.audio.pop(); this.tryOn = null; const back = this.prevScreen && this.prevScreen !== 'scrGarage' ? this.prevScreen : 'scrTitle'; this.show(back); this.prevScreen = 'scrTitle'; this.renderMini(); };
+    $('btnTestHonk').onclick = () => { a.audio.init(); const h = C.hornStyles.find((x) => x.id === this.look().horn) || C.hornStyles[0]; a.audio.honk(h.pitch, 0.8); this.gar.honk = 0.7; this.gar.sq = 1.3; };
     $('btnTestBoost').onclick = () => { a.audio.init(); a.audio.star(); this.gar.boost = 2.5; };
     $('btnHow').onclick = go('scrHow');
     $('btnSettings').onclick = go('scrSettings');
@@ -105,13 +147,14 @@ export class UI {
     // Settings
     const s = this.settings;
     $('setMute').checked = s.muted; $('setMusic').value = s.music; $('setSfx').value = s.sfx;
-    $('setShake').checked = s.shake; $('setReduced').checked = s.reduced; $('setCB').checked = s.colorblind; $('setFps').checked = s.fps; $('set3d').checked = s.view3d;
+    $('setShake').checked = s.shake; $('setReduced').checked = s.reduced; $('setCB').checked = s.colorblind; $('setFps').checked = s.fps; $('set3d').checked = s.view3d; $('setBuzz').checked = s.haptics;
     const upd = () => {
       Object.assign(s, { muted: $('setMute').checked, music: +$('setMusic').value, sfx: +$('setSfx').value, shake: $('setShake').checked,
-        reduced: $('setReduced').checked, colorblind: $('setCB').checked, fps: $('setFps').checked, view3d: $('set3d').checked });
+        reduced: $('setReduced').checked, colorblind: $('setCB').checked, fps: $('setFps').checked, view3d: $('set3d').checked, haptics: $('setBuzz').checked });
       this.applySettings();
     };
-    ['setMute', 'setMusic', 'setSfx', 'setShake', 'setReduced', 'setCB', 'setFps', 'set3d'].forEach((id) => { $(id).oninput = upd; $(id).onchange = upd; });
+    ['setMute', 'setMusic', 'setSfx', 'setShake', 'setReduced', 'setCB', 'setFps', 'set3d', 'setBuzz'].forEach((id) => { $(id).oninput = upd; $(id).onchange = upd; });
+    document.querySelectorAll('#setQuality button').forEach((b) => { b.onclick = () => { s.quality = b.dataset.q; this.applySettings(); a.quality.choose(s.quality, true); a.audio.pop(); this.renderQuality(); }; });
 
     // HUD + pause
     $('btnMute').onclick = () => this.toggleMute();
@@ -138,14 +181,47 @@ export class UI {
     if (matchMedia('(pointer: coarse)').matches) this.showTouch(true);
   }
 
+  renderQuality() {
+    document.querySelectorAll('#setQuality button').forEach((b) => b.classList.toggle('sel', b.dataset.q === this.settings.quality));
+    if (this.app.quality) put($('qualityNote'), this.app.quality.label());
+  }
+
+  /** What the garage shows: the profile plus anything being tried on. */
+  look() { return this.tryOn ? { ...this.profile, [this.tryOn.key]: this.tryOn.id } : this.profile; }
+
+  /** An item was tapped: wear it if it's ours, otherwise try it on and offer to buy it. */
+  tap(key, id) {
+    const a = this.app; a.audio.init();
+    if (Wallet.owns(key, id)) { this.tryOn = null; this.profile[key] = id; this.saveProfile(); this.syncProfile(); } else this.tryOn = { key, id };
+    if (key === 'horn') { a.audio.honk(C.hornStyles.find((h) => h.id === id).pitch || 1, 0.6); if (this.gar) this.gar.honk = 0.6; }
+    else if (key === 'car') a.audio.boing(); else a.audio.pop();
+    if (this.gar) { this.gar.sq = 1.25; if (key === 'trail') this.gar.boost = 2; }
+    this.renderColors(); this.renderCustom();
+  }
+  buyTried() {
+    const t = this.tryOn; if (!t) return;
+    if (!Wallet.buy(t.key, t.id)) { this.app.audio.pop(); this.toast(`🪙 ${Wallet.price(t.key, t.id) - Wallet.balance()} more needed. Coins come from every run!`); return; }
+    this.app.audio.star(); this.app.buzz(30);
+    this.tap(t.key, t.id); this.renderCoins(); this.bumpPurse();
+    if (this.gar) { this.gar.sq = 1.5; this.gar.party = 1.2; }
+    this.toast('Yours! 🎉');
+  }
+  renderBuy() {
+    const t = this.tryOn, bar = $('buyBar'); bar.classList.toggle('hidden', !t); if (!t) return;
+    const it = Wallet.SHOP[t.key].find((x) => x.id === t.id), short = it.price - Wallet.balance();
+    put($('buyName'), it.name); put($('buyNote'), it.unlock ? `or free: ${it.unlockText.toLowerCase()}` : short > 0 ? `${short} more to go` : 'Looks only. Every car drives the same.');
+    put($('btnBuy'), `🪙 ${it.price}`); $('btnBuy').classList.toggle('poor', short > 0);
+  }
+
   renderColors() {
     const wrap = $('colorPick'); wrap.innerHTML = '';
-    const taken = new Set((this.app.lobby ? this.app.lobby.players : []).filter((p) => p.id !== this.app.pid).map((p) => p.colorIdx));
+    const taken = new Set((this.app.lobby ? this.app.lobby.players : []).filter((p) => p.id !== this.app.pid).map((p) => p.colorIdx)), now = this.look().color;
     C.colors.forEach((c, i) => {
-      const b = document.createElement('button');
-      b.style.background = c; b.className = (i === this.profile.color ? 'sel' : '') + (taken.has(i) ? ' taken' : '');
-      if (this.settings.colorblind) b.textContent = C.shapes[i];
-      b.onclick = () => { this.profile.color = i; this.saveProfile(); this.renderColors(); this.renderCustom(); this.syncProfile(); };
+      const b = document.createElement('button'), mine = Wallet.owns('color', i);
+      b.style.background = c; b.className = (i === now ? 'sel' : '') + (taken.has(i) ? ' taken' : '');
+      b.setAttribute('aria-label', mine ? `Paint ${i + 1}` : `Paint ${i + 1}, ${C.colorPrices[i]} coins`);
+      b.textContent = mine ? (this.settings.colorblind ? C.shapes[i % C.shapes.length] : '') : '🔒';
+      b.onclick = () => this.tap('color', i);
       wrap.appendChild(b);
     });
   }
@@ -154,44 +230,32 @@ export class UI {
 
   /** Garage pickers. Every change is saved and sent to the room live. */
   renderCustom() {
-    const pick = (id, list, key, render, sound) => {
+    const L = this.look();
+    const pick = (id, key, render) => {
       const wrap = $(id); if (!wrap) return; wrap.innerHTML = '';
-      for (const item of list) {
-        const b = document.createElement('button');
-        b.className = this.profile[key] === item.id ? 'sel' : '';
+      for (const item of Wallet.SHOP[key]) {
+        const b = document.createElement('button'), mine = Wallet.owns(key, item.id);
+        b.className = (L[key] === item.id ? 'sel' : '') + (mine ? '' : ' forsale');
         b.append(...render(item));
-        if (item.unlock && !Streak.isUnlocked(item.unlock)) {
-          b.classList.add('locked'); b.prepend(document.createTextNode('🔒 ')); b.title = item.unlockText;
-          b.onclick = () => { this.app.audio.init(); this.app.audio.pop(); this.toast(`🔒 ${item.name}: ${item.unlockText} to unlock`); };
-          wrap.appendChild(b); continue;
-        }
-        b.onclick = () => {
-          this.profile[key] = item.id; this.saveProfile(); this.renderCustom(); this.syncProfile(); this.app.audio.init();
-          if (sound) sound(item); else this.app.audio.pop();
-          if (this.gar) { this.gar.sq = 1.25; if (key === 'trail') this.gar.boost = 2; }
-        };
+        if (!mine) { const p = document.createElement('small'); p.className = 'cost'; p.textContent = '🪙 ' + item.price; b.append(p); }
+        b.onclick = () => this.tap(key, item.id);
         wrap.appendChild(b);
       }
     };
-    const col = C.colors[this.profile.color];
-    pick('carPick', C.playerCars, 'car', (car) => {
+    pick('carPick', 'car', (car) => {
       const cv = document.createElement('canvas'); cv.width = 112; cv.height = 124; cv.style.width = '56px'; cv.style.height = '62px';
-      this.drawCarPreview(cv, { ...this.profile, car: car.id, acc: 'none' }, 2);
+      this.drawCarPreview(cv, { ...L, car: car.id, acc: 'none' }, 2);
       const nm = document.createElement('b'); nm.textContent = car.name;
       return [cv, nm];
-    }, () => this.app.audio.boing && this.app.audio.boing());
+    });
     const chip = (emoji) => (x) => [document.createTextNode((emoji[x.id] || '') + ' ' + x.name)];
-    pick('decalPick', C.decals, 'decal', chip({ none: '⬜', stripes: '🏁', flames: '🔥', dots: '🔴', bolt: '⚡', checker: '♟️', stars: '⭐' }));
-    pick('accPick', C.accessories, 'acc', chip({ none: '🚫', antenna: '📡', spoiler: '🪽', dice: '🎲', flag: '🏳️', crown: '👑', duck: '🦆', propeller: '🚁', cone: '🚧' }));
-    pick('trailPick', C.trails, 'trail', chip({ rainbow: '🌈', fire: '🔥', hearts: '💖', bubbles: '🫧', stars: '✨', confetti: '🎊' }));
-    pick('hornPick', C.hornStyles, 'horn', (h) => [document.createTextNode('📯 ' + h.name)], (h) => { this.app.audio.honk(h.pitch || 1, 0.6); if (this.gar) this.gar.honk = 0.6; });
-    const car = C.carById(this.profile.car);
-    if ($('garageName')) { $('garageName').textContent = car.name; $('garageBlurb').textContent = car.blurb; }
-    if ($('garageStats')) {
-      const bar = (label, v, lo, hi) => `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(Math.max(0.08, Math.min(1, (v - lo) / (hi - lo))) * 100)}%;background:${col}"></b></i></div>`;
-      $('garageStats').innerHTML = bar('Speed', car.speedMul, 0.8, 1.15) + bar('Zip', car.accelMul, 0.75, 1.35) + bar('Grip', 2 - car.frictionMul, 0.75, 1.3) + bar('Heft', car.mass, 0.6, 1.7);
-    }
-    this.renderMini();
+    pick('decalPick', 'decal', chip({ none: '⬜', stripes: '🏁', flames: '🔥', dots: '🔴', bolt: '⚡', checker: '♟️', stars: '⭐' }));
+    pick('accPick', 'acc', chip({ none: '🚫', antenna: '📡', spoiler: '🪽', dice: '🎲', flag: '🏳️', crown: '👑', duck: '🦆', propeller: '🚁', cone: '🚧' }));
+    pick('trailPick', 'trail', chip({ rainbow: '🌈', fire: '🔥', hearts: '💖', bubbles: '🫧', stars: '✨', confetti: '🎊' }));
+    pick('hornPick', 'horn', chip({ parp: '📯', beep: '📯', honk: '📯', squeak: '🐭', fog: '🚢', tweet: '🐤' }));
+    const car = C.carById(L.car);
+    put($('garageName'), car.name); put($('garageBlurb'), car.blurb);
+    this.renderBuy(); this.renderCoins(); this.renderMini();
   }
 
   renderMini() {
@@ -224,7 +288,7 @@ export class UI {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const g = this.gar; g.t += dt; g.honk = Math.max(0, g.honk - dt); g.boost = Math.max(0, g.boost - dt);
       g.vsq += ((1 - g.sq) * 160 - g.vsq * 11) * dt; g.sq += g.vsq * dt;
-      const ctx = cv.getContext('2d'), P = this.profile, col = C.colors[P.color];
+      const ctx = cv.getContext('2d'), P = this.look(), col = C.colors[P.color];
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, 320, 320);
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       // spotlight + turntable
@@ -237,8 +301,12 @@ export class UI {
       for (let i = 0; i < 24; i++) { ctx.rotate(Math.PI / 12); ctx.fillStyle = i % 2 ? col : '#ffffff'; ctx.globalAlpha = 0.85; ctx.fillRect(108, -3, 10, 6); }
       ctx.globalAlpha = 1; ctx.restore();
       ctx.beginPath(); ctx.ellipse(160, 170, 100, 100, 0, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
-      // the car spins slowly on the turntable
-      const ang = g.t * 0.6, s = 3.1;
+      // the car spins slowly on the turntable: the real 3D one when the 3D street is running, otherwise a drawing
+      const ang = g.t * 0.6, s = 3.1, r3 = this.app.r3d && this.app.r3d.active ? this.app.r3d : null;
+      if (r3) {
+        r3.garage = { info: P, color: col, angle: ang - 1.9, squash: g.sq, boost: g.boost > 0, at: performance.now() };
+        if (r3.booth && r3.booth.ready) { ctx.save(); ctx.beginPath(); ctx.arc(160, 170, 122, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(r3.booth.cv, 38, 48, 244, 244); ctx.restore(); ctx.beginPath(); ctx.arc(160, 170, 122, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke(); }
+      } else {
       ctx.save(); ctx.translate(160, 170); ctx.rotate(ang);
       if (g.boost > 0) { // trail spirals out behind the car
         g.trail.push({ x: 0, y: 30 * s / 3.1, t: this.app.renderer.t, a: ang }); if (g.trail.length > 22) g.trail.shift();
@@ -249,6 +317,11 @@ export class UI {
       ctx.scale(g.sq, 2 - g.sq);
       drawPlayerCar(ctx, { car: P.car, acc: P.acc, decal: P.decal, color: col, t: g.t, vx: Math.sin(g.t * 1.3) * 120, vy: -60, boost: g.boost > 0, honk: g.honk > 0, blinkSeed: 0 });
       ctx.restore(); ctx.restore();
+      }
+      if (g.party > 0) { // just bought: a ring of confetti
+        g.party -= dt; const k = 1 - g.party / 1.2;
+        for (let i = 0; i < 26; i++) { const an = i * 2.4 + 1, r = (60 + (i * 37 % 90)) * Math.sqrt(k) * 1.2; ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k); ctx.translate(160 + Math.cos(an) * r, 165 + Math.sin(an) * r + k * k * 70); ctx.rotate(k * 9 + i); ctx.fillStyle = ['#ff3cac', '#00e5ff', '#ffe14d', '#7cff6b', '#b46bff'][i % 5]; ctx.fillRect(-5, -3, 10, 6); ctx.restore(); }
+      }
       if (g.honk > 0) { // HONK! comic word
         ctx.save(); ctx.translate(250, 70); ctx.rotate(-0.2); const k = 1 + (0.7 - g.honk) * 0.5; ctx.scale(k, k);
         ctx.font = '28px Bungee, Impact, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.strokeText('HONK!', 0, 0); ctx.fillStyle = '#ffe14d'; ctx.fillText('HONK!', 0, 0); ctx.restore();
@@ -270,7 +343,24 @@ export class UI {
     document.body.classList.toggle('reduced', this.settings.reduced);
   }
   toggleMute() { this.settings.muted = !this.settings.muted; $('setMute').checked = this.settings.muted; this.applySettings(); this.toast(this.settings.muted ? 'Muted 🔇' : 'Sound on 🔊', 900); }
-  showTouch(on) { this.touch = on; $('touch').classList.toggle('hidden', !on || !this.app.inGame || this.app.spectator); }
+  /** Touch players get the thumb-stick and bigger buttons; everyone sees Horn and Dash with their cooldowns. */
+  showTouch(on) {
+    this.touch = on; document.body.classList.toggle('touchui', !!on);
+    const live = this.app.inGame && !this.app.spectator;
+    $('acts').classList.toggle('hidden', !live); $('stick').classList.toggle('hidden', !on || !live);
+  }
+  /** Cooldown rings. The page is only touched when a ring moved enough to see. */
+  updateActs(now) {
+    for (const k in this.acts) {
+      const A = this.acts[k], p = Math.round(this.app.game.ready(k, now) * 60) / 60;
+      if (p === A.p) continue;
+      if (p === 1 && A.p >= 0) { A.el.classList.remove('go'); void A.el.offsetWidth; A.el.classList.add('go'); }
+      A.p = p; A.el.classList.toggle('cool', p < 1); A.ring.style.strokeDashoffset = 100 - p * 100;
+    }
+  }
+  fired(k) { const el = this.acts[k].el; el.classList.remove('hit', 'no'); void el.offsetWidth; el.classList.add('hit'); }
+  deny(k) { const el = this.acts[k].el; el.classList.remove('hit', 'no'); void el.offsetWidth; el.classList.add('no'); }
+  showFps(n) { const q = this.app.quality; $('fps').textContent = `${n} fps · ${q.level}${q.scale ? ' −' + q.scale : ''}`; }
 
   togglePause(force) {
     const a = this.app;
@@ -321,6 +411,7 @@ export class UI {
     $('lcLevel').textContent = 'LEVEL ' + n;
     const ul = $('lcNews'); ul.innerHTML = '';
     for (const t of lvl.news || []) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
+    $('lcTip').textContent = any(M.tips);
     $('lcCount').textContent = '3';
     $('levelCard').classList.remove('hidden');
     if (!localStorage.getItem('hd_seenTip') && !this.app.spectator) $('tip').classList.remove('hidden');
@@ -332,44 +423,48 @@ export class UI {
   setHud(on) {
     $('hud').classList.toggle('hidden', !on);
     $('specBanner').classList.toggle('hidden', !this.app.spectator);
+    if (on) { put($('hudCoins'), 0); this.rows = null; $('scoreboard').innerHTML = ''; }
     this.showTouch(this.touch);
   }
 
-  updateHud(snap, players) {
+  updateHud(snap) {
     if (!snap) return;
-    const a = this.app, me = snap.p.find((p) => p.id === a.pid);
-    $('hudLevel').textContent = snap.lv;
-    $('hudTimer').textContent = Math.ceil(snap.tm);
-    $('hudTimer').style.color = snap.tm < 10 ? '#ff5252' : '';
+    const a = this.app; let me = null; for (const p of snap.p) if (p.id === a.pid) me = p;
+    put($('hudLevel'), snap.lv); put($('hudTimer'), Math.ceil(snap.tm)); put($('hudCoins'), a.tally.coins);
+    $('hudTimer').classList.toggle('low', snap.tm < 10);
     if (me) {
-      $('hudScore').textContent = me.s;
+      put($('hudScore'), me.s);
       const ct = 'x' + me.c;
       if ($('hudCombo').textContent !== ct) { $('hudCombo').textContent = ct; const w = $('hudComboWrap'); w.classList.remove('pop'); void w.offsetWidth; w.classList.add('pop'); }
-      $('hudComboWrap').classList.remove('hidden');
-    } else $('hudComboWrap').classList.add('hidden');
+    }
+    $('hudComboWrap').classList.toggle('hidden', !me || me.c < 2);
     const hu = snap.hu > 0 && snap.ph === 'playing';
     $('hurryBanner').classList.toggle('hidden', !hu);
-    if (hu) $('hurryT').textContent = Math.ceil(snap.hu);
-    // scoreboard
-    const list = [...snap.p].sort((x, y) => y.s - x.s);
-    const ol = $('scoreboard'); ol.innerHTML = '';
-    for (const p of list) {
-      const info = a.playerInfo(p.id); if (!info) continue;
-      const li = document.createElement('li');
-      li.className = (p.id === a.pid ? 'me' : '') + (p.on ? '' : ' off');
-      const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = C.colors[info.colorIdx]; if (this.settings.colorblind) sw.textContent = C.shapes[info.slot % 8];
-      const nm = document.createElement('span'); nm.textContent = info.name + (p.f ? ' 🏁' : p.cr ? ' 💥' : '');
-      const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = p.s;
-      li.append(sw, nm, sc); ol.appendChild(li);
+    if (hu) put($('hurryT'), Math.ceil(snap.hu));
+    // scoreboard: rows are kept and only their text changes
+    const list = snap.p.filter((p) => a.playerInfo(p.id)).sort((x, y) => y.s - x.s), ol = $('scoreboard');
+    ol.classList.toggle('hidden', a.solo);
+    if (!a.solo) {
+      const rows = this.rows = this.rows || [];
+      while (rows.length < list.length) { const li = document.createElement('li'), sw = document.createElement('span'), nm = document.createElement('span'), sc = document.createElement('span'); sw.className = 'sw'; sc.className = 'sc'; li.append(sw, nm, sc); ol.appendChild(li); rows.push({ li, sw, nm, sc, c: null }); }
+      rows.forEach((r, i) => {
+        const p = list[i]; r.li.classList.toggle('hidden', !p); if (!p) return;
+        const info = a.playerInfo(p.id), cls = (p.id === a.pid ? 'me' : '') + (p.on ? '' : ' off');
+        if (r.li.className !== cls) r.li.className = cls;
+        if (r.c !== info.colorIdx) { r.c = info.colorIdx; r.sw.style.background = C.colors[info.colorIdx]; }
+        put(r.sw, this.settings.colorblind ? C.shapes[info.slot % 8] : ''); put(r.nm, info.name + (p.f ? ' 🏁' : p.cr ? ' 💥' : '')); put(r.sc, p.s);
+      });
     }
-    if (a.spectator) { const t = a.playerInfo(a.focusId()); $('specName').textContent = t ? t.name : '—'; }
+    if (a.spectator) { const t = a.playerInfo(a.focusId()); put($('specName'), t ? t.name : '—'); }
   }
 
   // ---------- results ----------
-  showResults(r) {
+  showResults(r, gain) {
     const a = this.app;
     this.show('scrResults');
     $('resTitle').textContent = `GAME OVER · LEVEL ${r.level}`;
+    const mine = r.list.find((p) => p.id === a.pid) || r.list[0], n = mine ? mine.crashes : 0;
+    $('resLine').textContent = any(!mine || !mine.finishes ? M.results.early : n === 0 ? M.results.noCrash : n < 5 ? M.results.few : M.results.many).replace('{n} crashes', n + (n === 1 ? ' crash' : ' crashes')).replace('{n} times', n === 1 ? 'once' : n + ' times').replace('{n}', n);
     const pod = $('podium'); pod.innerHTML = '';
     const order = [1, 0, 2], heights = [110, 80, 60];
     for (const i of order) {
@@ -393,6 +488,7 @@ export class UI {
       ol.appendChild(li);
     }
     this.renderStreakResults(a.streakResult); a.streakResult = null;
+    this.showGain(gain);
     const canAgain = a.solo || a.isHost();
     $('btnAgain').disabled = !canAgain || a.spectator;
     $('btnAgain').textContent = canAgain ? '🔁 PLAY AGAIN' : 'Waiting for host…';
